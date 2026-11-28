@@ -1,4 +1,5 @@
 import "../../components/"
+import "../../components/octo/"
 import "../../config/"
 import "../../services/"
 import QtQuick
@@ -20,6 +21,9 @@ Item {
     property string prompt: ""
     property bool inputEnabled: false
     property bool showInput: false
+    // face unlock: "off", "scanning", "success" or "failed" (owned by Idle.qml)
+    property string faceState: "off"
+    readonly property string faceCaption: faceState === "scanning" ? "Looking for your face…" : (faceState === "success" ? "Welcome back" : (faceState === "failed" ? "Not recognised. Click the face to retry, or type your password." : ""))
     // true once the compositor confirms the session is locked
     property bool secure: false
     readonly property string userName: Quickshell.env("USER") || "Session"
@@ -42,6 +46,7 @@ Item {
 
     signal edited(string text)
     signal submitted()
+    signal faceRetry()
 
     // typing detaches the field from `password`, so clear it by hand
     // when Idle.qml empties the password (submit, failed attempt, new lock)
@@ -190,6 +195,48 @@ Item {
             anchors.bottom: parent.bottom
             anchors.bottomMargin: Math.round(parent.height * 0.14)
             spacing: 0
+
+            // the face unlock mascot, above the picture
+            Item {
+                id: mascot
+
+                Layout.alignment: Qt.AlignHCenter
+                Layout.bottomMargin: 10
+                implicitWidth: octo.implicitWidth
+                implicitHeight: root.faceState === "off" ? 0 : octo.implicitHeight
+                visible: implicitHeight > 0
+                opacity: root.faceState === "off" ? 0 : 1
+                clip: false
+
+                Behavior on implicitHeight {
+                    NumberAnimation {
+                        duration: Appearance.animNormal
+                        easing.type: Easing.OutCubic
+                    }
+                }
+
+                Behavior on opacity {
+                    NumberAnimation {
+                        duration: Appearance.animNormal
+                    }
+                }
+
+                Octo {
+                    id: octo
+
+                    anchors.bottom: parent.bottom
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    implicitWidth: 130
+                    mood: root.faceState === "scanning" ? "scan" : (root.faceState === "success" ? "success" : (root.faceState === "failed" ? "fail" : "idle"))
+                }
+
+                MouseArea {
+                    anchors.fill: octo
+                    enabled: root.faceState === "failed"
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.faceRetry()
+                }
+            }
 
             ClippingRectangle {
                 Layout.alignment: Qt.AlignHCenter
@@ -408,7 +455,7 @@ Item {
                 Layout.preferredWidth: 420
                 Layout.preferredHeight: 18
                 horizontalAlignment: Text.AlignHCenter
-                text: root.statusText || root.shownPrompt
+                text: root.statusText || root.faceCaption || root.shownPrompt
                 color: root.failed ? Appearance.accentColor : Appearance.mutedColor
                 font.pixelSize: 13
                 elide: Text.ElideRight

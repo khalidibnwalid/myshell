@@ -24,7 +24,21 @@ Scope {
     // face unlock (Howdy through the PAM service /etc/pam.d/quickshell-lock): needs the file and the setting
     property bool faceAvailable: false
     readonly property bool faceUnlock: faceAvailable && (Config.idle.faceUnlock ?? false)
-    readonly property string faceText: "Looking for your face…"
+    // what the face animation shows: "off", "scanning", "success" or "failed"
+    property string faceState: "off"
+    // a click on the failed face asked for another scan; the old PAM try is being ended
+    property bool faceRetrying: false
+
+    // another face scan: end the PAM try that waits for the password and start a new one
+    function retryFace() {
+        if (faceState !== "failed" || lockedSeconds !== 0 || !pamContext)
+            return;
+        faceRetrying = true;
+        faceState = "scanning";
+        password = "";
+        pamContext.abort();
+        faceRestart.restart();
+    }
 
     function lockedText() {
         if (lockedSeconds < 0)
@@ -49,6 +63,7 @@ Scope {
         WindowManager.clipboardVisible = false;
         password = "";
         statusText = "";
+        faceState = "off";
         lockRequested = true;
         pauseMedia();
         checkFaillock();
@@ -78,8 +93,7 @@ Scope {
             return;
         }
         // Howdy scans inside the PAM call, before the password prompt appears
-        if (faceUnlock)
-            statusText = faceText;
+        faceState = faceUnlock ? "scanning" : "off";
     }
 
     function submitPassword() {
@@ -141,10 +155,17 @@ Scope {
         target: root.pamContext
 
         function onCompleted(result) {
+            // the try was ended on purpose for another face scan; faceRestart starts the next one
+            if (root.faceRetrying)
+                return;
             if (result === PamResult.Success) {
                 root.password = "";
                 root.statusText = "";
-                root.lockRequested = false;
+                // let the face animation finish its smile before the screen opens
+                if (root.faceState === "success")
+                    unlockTimer.restart();
+                else
+                    root.lockRequested = false;
                 return;
             }
 
@@ -162,12 +183,14 @@ Scope {
         function onPamMessage() {
             if (root.pamContext?.messageIsError)
                 root.statusText = root.pamContext.message;
+            else if (/matched/i.test(root.pamContext?.message || "") && root.faceState === "scanning")
+                root.faceState = "success";
         }
 
-        // the scan is over: the password prompt is here
+        // the scan is over without a match: the password prompt is here
         function onResponseRequiredChanged() {
-            if (root.pamContext?.responseRequired && root.statusText === root.faceText)
-                root.statusText = "";
+            if (root.pamContext?.responseRequired && root.faceState === "scanning")
+                root.faceState = "failed";
         }
     }
 
@@ -209,6 +232,30 @@ Scope {
     }
 
     Timer {
+        id: unlockTimer
+
+        interval: 1900
+        onTriggered: {
+            root.faceState = "off";
+            root.lockRequested = false;
+        }
+    }
+
+    Timer {
+        id: faceRestart
+
+        interval: 350
+        onTriggered: {
+            if (root.pamContext) {
+                root.pamContext.destroy();
+                root.pamContext = null;
+            }
+            root.faceRetrying = false;
+            root.startAuthentication();
+        }
+    }
+
+    Timer {
         id: retryTimer
         interval: 650
         onTriggered: root.startAuthentication()
@@ -233,6 +280,8 @@ Scope {
                 prompt: root.pamContext?.message || ""
                 inputEnabled: !!root.pamContext?.responseRequired
                 showInput: !!root.pamContext?.responseVisible
+                faceState: root.faceState
+                onFaceRetry: root.retryFace()
                 secure: sessionLock.secure
                 onEdited: text => {
                     root.password = text;
