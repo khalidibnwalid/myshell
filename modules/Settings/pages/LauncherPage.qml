@@ -116,6 +116,7 @@ SettingsPage {
         newUrl.clear();
     }
 
+    onInnerChanged: swap()
     title: inner === "files" ? "Files and folders" : "Launcher"
     subtitle: inner === "files" ? "Where the launcher looks for files, and what it leaves out" : "Apps, files and web search from one box"
 

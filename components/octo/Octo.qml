@@ -14,6 +14,7 @@ Item {
     property bool running: visible
     property color inkColor: "#0d0d0d"
     property color fillColor: "#ffffff"
+    property color borderColor: "#c4c4c8"
 
     // the engine's events: success-done, fail-done, locked-out, unlocked
     signal finished(string event)
@@ -44,8 +45,16 @@ Item {
 
     FrameAnimation {
         running: root.running && root.engine !== null
+        // the springs run every frame, the drawing is rebuilt about 40 times a second: building
+        // and tessellating the outline is the costly part
+        property real owed: 0
+
         onTriggered: {
-            root.engine.step(Math.min(frameTime, 0.05));
+            owed += frameTime;
+            if (owed < 0.024)
+                return;
+            root.engine.step(Math.min(owed, 0.05));
+            owed = 0;
             root.f = root.engine.frame();
         }
     }
@@ -72,12 +81,16 @@ Item {
             transformOrigin: Item.TopLeft
             opacity: root.f ? root.f.scene.op : 1
 
+            // the thick outline is drawn by the geometry renderer: the curve renderer leaves
+            // thin black streaks across the body where the outline folds
             Shape {
-                preferredRendererType: Shape.CurveRenderer
+                preferredRendererType: Shape.GeometryRenderer
+                layer.enabled: true
+                layer.samples: 2
 
                 ShapePath {
                     fillColor: root.fillColor
-                    strokeColor: root.inkColor
+                    strokeColor: root.borderColor
                     strokeWidth: root.dat.lineW
                     joinStyle: ShapePath.RoundJoin
                     capStyle: ShapePath.RoundCap

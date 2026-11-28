@@ -145,6 +145,15 @@ ApplicationWindow {
             "component": lockPage
         },
         {
+            "key": "face",
+            "name": "Face unlock",
+            "icon": "face_unlock",
+            "group": "Personalisation",
+            "keywords": "face howdy ir camera windows hello recognise unlock scan models mascot octo",
+            "available": Howdy.installed,
+            "component": facePage
+        },
+        {
             "key": "launcher",
             "name": "Launcher",
             "icon": "search",
@@ -637,6 +646,13 @@ ApplicationWindow {
         id: lockPage
 
         LockPage {
+        }
+    }
+
+    Component {
+        id: facePage
+
+        FacePage {
         }
     }
 

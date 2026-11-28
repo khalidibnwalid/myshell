@@ -48,37 +48,6 @@ SettingsPage {
         }
 
         SettingRow {
-            title: "Unlock with your face"
-            description: "Looks for you with the IR camera first; the password always works as well. Needs Howdy and /etc/pam.d/quickshell-lock"
-
-            ToggleSwitch {
-                checked: Config.idle.faceUnlock
-                onToggled: on => Config.idle.faceUnlock = on
-            }
-        }
-
-        SettingRow {
-            title: "Notifications on the lock screen"
-            description: Config.idle.lockNotifications === "full" ? "Anyone at the screen can read them" : (Config.idle.lockNotifications === "off" ? "The lock screen shows none" : "Which app and the title; the text stays hidden")
-
-            Dropdown {
-                model: [{
-                        "label": "Off",
-                        "value": "off"
-                    }, {
-                        "label": "Title only",
-                        "value": "apps"
-                    }, {
-                        "label": "With text",
-                        "value": "full"
-                    }]
-                value: Config.idle.lockNotifications
-                popupWidth: 160
-                onSelected: v => Config.idle.lockNotifications = v
-            }
-        }
-
-        SettingRow {
             visible: Config.idle.enabled
             title: "Turn displays off after"
             description: Config.idle.screenOffAfterMinutes > 0 && Config.idle.screenOffAfterMinutes <= Config.idle.lockAfterMinutes ? "Has no effect until it is longer than the lock time" : "Counted from the last input; the session is already locked by then"
@@ -107,6 +76,63 @@ SettingsPage {
     }
 
     SettingGroup {
+        title: "Lock screen"
+
+        SettingRow {
+            icon: "lock"
+            title: "Lock now"
+            description: "Also on Super + L. The lock screen shows your wallpaper and takes your login password"
+
+            PillButton {
+                text: "Lock"
+                onClicked: WindowManager.lockRequested()
+            }
+        }
+
+        SettingRow {
+            id: faceRow
+
+            visible: Howdy.installed
+            icon: "face_unlock"
+            title: "Unlock with your face"
+            description: !Howdy.pamReady ? "Needs one step of setup · open to finish" : (Config.idle.faceUnlock ? "The IR camera looks for you first; the password always works as well" : "Off: only the password unlocks")
+
+            IconButton {
+                size: 32
+                iconSize: 22
+                icon: "chevron_right"
+                onClicked: WindowManager.openSettings("face")
+            }
+
+            ToggleSwitch {
+                checked: Config.idle.faceUnlock
+                onToggled: on => Config.idle.faceUnlock = on
+            }
+        }
+
+        SettingRow {
+            title: "Notifications on the lock screen"
+            description: Config.idle.lockNotifications === "full" ? "Anyone at the screen can read them" : (Config.idle.lockNotifications === "off" ? "The lock screen shows none" : "Which app and the title; the text stays hidden")
+
+            Dropdown {
+                model: [{
+                        "label": "Off",
+                        "value": "off"
+                    }, {
+                        "label": "Title only",
+                        "value": "apps"
+                    }, {
+                        "label": "With text",
+                        "value": "full"
+                    }]
+                value: Config.idle.lockNotifications
+                popupWidth: 160
+                onSelected: v => Config.idle.lockNotifications = v
+            }
+        }
+    }
+
+    SettingGroup {
         title: "Administrator prompts"
 
         SettingRow {
@@ -117,21 +143,6 @@ SettingsPage {
             ToggleSwitch {
                 checked: Config.polkit.enabled
                 onToggled: on => Config.polkit.enabled = on
-            }
-        }
-    }
-
-    SettingGroup {
-        title: "Lock screen"
-
-        SettingRow {
-            icon: "lock"
-            title: "Lock now"
-            description: "Also on Super + L. The lock screen uses your wallpaper and login password."
-
-            PillButton {
-                text: "Lock"
-                onClicked: WindowManager.lockRequested()
             }
         }
     }

@@ -265,7 +265,13 @@
         "faceUnlock": {
           "type": "boolean",
           "description": "Try face recognition (Howdy) on the lock screen before asking for the password"
-        }
+        },
+        "octoEnabled": { "type": "boolean", "description": "Show the Octo mascot while the face scan runs on the lock screen" },
+        "octoFill": { "type": "string", "description": "Colour of the Octo mascot's body (#rrggbb)" },
+        "octoBorder": { "type": "string", "description": "Colour of the Octo mascot's outline (#rrggbb)" },
+        "octoFace": { "type": "string", "description": "Colour of the Octo mascot's eyes, mouth and extras (#rrggbb)" },
+        "octoOpacity": { "type": "number", "minimum": 0.1, "maximum": 1, "description": "How opaque the Octo mascot is" },
+        "octoSize": { "type": "integer", "minimum": 80, "maximum": 260, "description": "Width of the Octo mascot in pixels" }
       }
     },
     "capture": {

@@ -214,7 +214,7 @@ const mulberry = (a) => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imu
     // everything Octo.qml draws this frame
     frame() {
       const d = this.d, P = this.P, pose = this._pose(), pts = this._skinBody(pose), F = {};
-      F.body = pathCR(pts);
+      F.body = pathCR(pts.filter((_, i) => i % 2 === 0));   // half the points: the curve stays smooth and the path is cheaper to parse
       let bottom = -1e9; for (let i = 0; i < this.n; i++) if (pts[i][1] > bottom) bottom = pts[i][1];
       let sum = 0; this.expNames.forEach((n) => { sum += Math.max(0, this.E[n].x); }); if (sum < 1e-6) sum = 1;
       const wgt = {}; this.expNames.forEach((n) => { wgt[n] = Math.max(0, this.E[n].x) / sum; });

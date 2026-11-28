@@ -16,11 +16,38 @@ Flickable {
     // something before the title (a logo)
     property alias leading: leadingBox.data
 
+    // a page with inner pages calls this when it switches: back to the top, content fades and rises in
+    function swap() {
+        contentY = 0;
+        swapAnim.restart();
+    }
+
     contentHeight: column.implicitHeight + 56
     clip: true
     boundsBehavior: Flickable.StopAtBounds
 
     ScrollBar.vertical: ScrollBar {
+    }
+
+    ParallelAnimation {
+        id: swapAnim
+
+        NumberAnimation {
+            target: column
+            property: "opacity"
+            from: 0
+            to: 1
+            duration: Appearance.animNormal
+        }
+
+        NumberAnimation {
+            target: column
+            property: "y"
+            from: 46
+            to: 28
+            duration: Appearance.animNormal
+            easing.type: Easing.OutCubic
+        }
     }
 
     ColumnLayout {

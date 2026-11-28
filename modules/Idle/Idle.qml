@@ -22,7 +22,7 @@ Scope {
     // Seconds left of that lock, -1 when only an administrator can lift it, 0 when not locked.
     property int lockedSeconds: 0
     // face unlock (Howdy through the PAM service /etc/pam.d/quickshell-lock): needs the file and the setting
-    property bool faceAvailable: false
+    readonly property bool faceAvailable: Howdy.pamReady
     readonly property bool faceUnlock: faceAvailable && (Config.idle.faceUnlock ?? false)
     // what the face animation shows: "off", "scanning", "success" or "failed"
     property string faceState: "off"
@@ -141,14 +141,6 @@ Scope {
         PamContext {
             config: root.faceUnlock ? "quickshell-lock" : "login"
         }
-    }
-
-    Process {
-        id: faceCheck
-
-        running: true
-        command: ["test", "-r", "/etc/pam.d/quickshell-lock"]
-        onExited: code => root.faceAvailable = code === 0
     }
 
     Connections {

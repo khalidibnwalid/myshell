@@ -330,6 +330,13 @@ Singleton {
                 // look for the user's face (Howdy, IR camera) before the password prompt; only
                 // when /etc/pam.d/quickshell-lock exists, the password always works as a fallback
                 property bool faceUnlock: false
+                // the Octo mascot of the face scan (modules/Idle/LockScreen.qml)
+                property bool octoEnabled: true
+                property string octoFill: "#ffffff"
+                property string octoBorder: "#c4c4c8"
+                property string octoFace: "#0d0d0d"
+                property real octoOpacity: 0.65
+                property int octoSize: 130
             }
 
             // the shell as the polkit agent (modules/Polkit); off lets another agent take the job

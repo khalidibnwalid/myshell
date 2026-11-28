@@ -46,6 +46,9 @@ Item {
 
     signal edited(string text)
     signal submitted()
+    // the Octo mascot shows while a face scan is on, unless it is switched off in Settings
+    readonly property bool showMascot: faceState !== "off" && Config.idle.octoEnabled
+
     signal faceRetry()
 
     // typing detaches the field from `password`, so clear it by hand
@@ -203,9 +206,9 @@ Item {
                 Layout.alignment: Qt.AlignHCenter
                 Layout.bottomMargin: 10
                 implicitWidth: octo.implicitWidth
-                implicitHeight: root.faceState === "off" ? 0 : octo.implicitHeight
+                implicitHeight: root.showMascot ? octo.implicitHeight : 0
                 visible: implicitHeight > 0
-                opacity: root.faceState === "off" ? 0 : 1
+                opacity: root.showMascot ? 1 : 0
                 clip: false
 
                 Behavior on implicitHeight {
@@ -226,13 +229,17 @@ Item {
 
                     anchors.bottom: parent.bottom
                     anchors.horizontalCenter: parent.horizontalCenter
-                    implicitWidth: 130
+                    implicitWidth: Config.idle.octoSize
+                    opacity: Config.idle.octoOpacity
+                    fillColor: Config.idle.octoFill
+                    borderColor: Config.idle.octoBorder
+                    inkColor: Config.idle.octoFace
                     mood: root.faceState === "scanning" ? "scan" : (root.faceState === "success" ? "success" : (root.faceState === "failed" ? "fail" : "idle"))
                 }
 
                 MouseArea {
                     anchors.fill: octo
-                    enabled: root.faceState === "failed"
+                    enabled: root.faceState === "failed" && root.showMascot
                     cursorShape: Qt.PointingHandCursor
                     onClicked: root.faceRetry()
                 }

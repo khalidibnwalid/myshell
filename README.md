@@ -101,7 +101,7 @@ The lock screen can look for your face first and fall back to the password. It u
 3. Enrol: `sudo howdy add`.
 4. Create `/etc/pam.d/quickshell-lock`: `auth sufficient pam_howdy.so`, then `auth include login` and `account include login`.
 
-The shell uses that service only when the file exists and Settings → Lock & idle → "Unlock with your face" is on. The scan runs before the password field appears, and Octo (the white octopus mascot, `components/octo`) sits above your picture: it looks around while scanning, jumps and waves when it knows you, and sweats when it does not. Click it after a miss to scan again, or type the password. Without the file nothing changes.
+The shell uses that service only when the file exists and Settings → Lock & idle → "Unlock with your face" is on. The scan runs before the password field appears, and Octo (the white octopus mascot, `components/octo`) sits above your picture: it looks around while scanning, jumps and waves when it knows you, and sweats when it does not. Click it after a miss to scan again, or type the password. Settings → Face unlock holds the mascot (live preview, colours, opacity, size, on or off) and the full Howdy configuration, enrolled faces and an on or off switch for Howdy itself; Howdy's files belong to root, so reading and saving ask for your password. Without the file nothing changes.
 
 Choose a wallpaper in Settings → Appearance. The selected image is shared by the desktop and lock screen.
 
