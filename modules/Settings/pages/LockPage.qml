@@ -48,6 +48,16 @@ SettingsPage {
         }
 
         SettingRow {
+            title: "Unlock with your face"
+            description: "Looks for you with the IR camera first; the password always works as well. Needs Howdy and /etc/pam.d/quickshell-lock"
+
+            ToggleSwitch {
+                checked: Config.idle.faceUnlock
+                onToggled: on => Config.idle.faceUnlock = on
+            }
+        }
+
+        SettingRow {
             title: "Notifications on the lock screen"
             description: Config.idle.lockNotifications === "full" ? "Anyone at the screen can read them" : (Config.idle.lockNotifications === "off" ? "The lock screen shows none" : "Which app and the title; the text stays hidden")
 

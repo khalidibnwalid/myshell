@@ -261,6 +261,10 @@
           "type": "string",
           "enum": ["off", "apps", "full"],
           "description": "Notifications on the lock screen: off, the app and title only, or with their text"
+        },
+        "faceUnlock": {
+          "type": "boolean",
+          "description": "Try face recognition (Howdy) on the lock screen before asking for the password"
         }
       }
     },

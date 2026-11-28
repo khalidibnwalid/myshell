@@ -327,6 +327,9 @@ Singleton {
                 property int screenOffAfterMinutes: 10
                 // notifications on the lock screen: "off", "apps" (app and title, no text) or "full"
                 property string lockNotifications: "apps"
+                // look for the user's face (Howdy, IR camera) before the password prompt; only
+                // when /etc/pam.d/quickshell-lock exists, the password always works as a fallback
+                property bool faceUnlock: false
             }
 
             // the shell as the polkit agent (modules/Polkit); off lets another agent take the job

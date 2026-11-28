@@ -46,6 +46,7 @@
     "idle": {
         "enabled": true,
         "lockAfterMinutes": 5,
+        "faceUnlock": true,
         "screenOffAfterMinutes": 10
     },
     "hyprland": {

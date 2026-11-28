@@ -19,6 +19,7 @@ Required packages:
 - `swaybg` — applies the shared desktop and lock screen wallpaper.
 - `procps-ng` — provides `pkill` so wallpaper changes replace the previous `swaybg` process.
 - `brightnessctl` — controls display backlight brightness.
+- `howdy` (optional, `howdy-next` from the AUR) — face unlock on the lock screen with an IR camera. See "Face unlock" below.
 - `xdg-utils` — provides `xdg-open` for opening files and web links, and `xdg-mime` and `xdg-settings` for the default apps.
 - `glib2` — provides `gio`, which reads the default apps and the thumbnails shown in launcher results.
 - `bc` — provides calculator results in the launcher.
@@ -90,6 +91,17 @@ PipeWire, WirePlumber, and UPower should also be available to the user session. 
 ### Idle lock and wallpaper
 
 The shell includes its own idle monitor and Wayland session lock. It authenticates through the system PAM `login` service and defaults to locking after 5 minutes, with displays turning off after 10 minutes. Configure the timers in Settings → Lock & idle. The Quick Settings footer can pause auto-lock for an hour without changing the saved settings. `Super + L` locks immediately. Locking pauses whatever is playing (every MPRIS player: browsers, mpv, the Audio app). The lock screen has an eye in the password field (shown while the pointer is over it) to show what was typed, and Restart and Shut down buttons at the bottom that need a second click within 4 seconds. Notifications that came in show on the left of the lock screen, newest first; Settings → Lock & idle chooses whether they show the app and title only (the default), their text too, or none. After too many wrong passwords `pam_faillock` locks the account for a while (10 minutes unless `/etc/security/faillock.conf` says otherwise) and refuses even the right password: the lock screen reads that state and shows how long is left instead of "didn't match", and does not send passwords until it is over.
+
+### Face unlock
+
+The lock screen can look for your face first and fall back to the password. It uses Howdy through its own PAM service, so the system `login` stack is untouched. Setup once:
+
+1. Install `howdy-next` (the original `howdy-git` no longer builds; it needs OpenCV 5).
+2. `sudo howdy download-models`, then point it at the IR camera: `sudo howdy set device_path /dev/v4l/by-path/<your IR camera>` and check with `sudo howdy test`. If the IR light does not come on by itself, `linux-enable-ir-emitter` may be needed.
+3. Enrol: `sudo howdy add`.
+4. Create `/etc/pam.d/quickshell-lock`: `auth sufficient pam_howdy.so`, then `auth include login` and `account include login`.
+
+The shell uses that service only when the file exists and Settings → Lock & idle → "Unlock with your face" is on. The scan runs before the password field appears and shows "Looking for your face…". Without the file nothing changes.
 
 Choose a wallpaper in Settings → Appearance. The selected image is shared by the desktop and lock screen.
 

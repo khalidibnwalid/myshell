@@ -21,6 +21,10 @@ Scope {
     // /etc/security/faillock.conf, 10 minutes by default) and even the right password is refused.
     // Seconds left of that lock, -1 when only an administrator can lift it, 0 when not locked.
     property int lockedSeconds: 0
+    // face unlock (Howdy through the PAM service /etc/pam.d/quickshell-lock): needs the file and the setting
+    property bool faceAvailable: false
+    readonly property bool faceUnlock: faceAvailable && (Config.idle.faceUnlock ?? false)
+    readonly property string faceText: "Looking for your face…"
 
     function lockedText() {
         if (lockedSeconds < 0)
@@ -71,7 +75,11 @@ Scope {
                 pamContext = null;
             }
             retryTimer.restart();
+            return;
         }
+        // Howdy scans inside the PAM call, before the password prompt appears
+        if (faceUnlock)
+            statusText = faceText;
     }
 
     function submitPassword() {
@@ -117,8 +125,16 @@ Scope {
         id: pamFactory
 
         PamContext {
-            config: "login"
+            config: root.faceUnlock ? "quickshell-lock" : "login"
         }
+    }
+
+    Process {
+        id: faceCheck
+
+        running: true
+        command: ["test", "-r", "/etc/pam.d/quickshell-lock"]
+        onExited: code => root.faceAvailable = code === 0
     }
 
     Connections {
@@ -146,6 +162,12 @@ Scope {
         function onPamMessage() {
             if (root.pamContext?.messageIsError)
                 root.statusText = root.pamContext.message;
+        }
+
+        // the scan is over: the password prompt is here
+        function onResponseRequiredChanged() {
+            if (root.pamContext?.responseRequired && root.statusText === root.faceText)
+                root.statusText = "";
         }
     }
 
