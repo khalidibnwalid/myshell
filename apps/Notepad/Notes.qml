@@ -154,8 +154,12 @@ Singleton {
             say("Could not open " + baseName(file));
             return;
         }
+        // an empty note made while waiting (a fresh install) is replaced, not left behind
+        const old = current;
         // made with its text, so the editor never shows it empty first
         create(text, file);
+        if (old && old.text.trim() === "" && old.path === "")
+            notes = notes.filter(n => n.id !== old.id);
         save();
         say("Opened " + baseName(file));
     }

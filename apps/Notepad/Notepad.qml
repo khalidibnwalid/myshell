@@ -8,6 +8,7 @@ import QtQuick.Dialogs
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Hyprland
+import Quickshell.Io
 
 // Notes in their own window. Notes are saved as you type.
 // bind = $mainMod, N, global, quickshell:notepad
@@ -44,10 +45,13 @@ ApplicationWindow {
     // brings the window to the workspace being looked at and focuses it: a file opened from a
     // file manager on one workspace must not land on (or stay on) another one
     function bringHere() {
-        // the workspace is taken now: activating the window could switch to the one it is on
+        // the workspace is taken now: activating the window could switch to the one it is on.
+        // Hyprland is asked itself: just after the shell starts, the focused workspace the shell
+        // knows of is stale, and the window was left on another workspace than the one looked at.
         hereTimer.workspace = Hyprland.focusedWorkspace?.id ?? -1;
         hereTimer.tries = 0;
-        hereTimer.restart();
+        activeWs.running = false;
+        activeWs.running = true;
     }
 
     // Ctrl+S: into the file the note came from, or ask where when it has none
@@ -98,6 +102,21 @@ ApplicationWindow {
         bringHere();
     }
 
+    Process {
+        id: activeWs
+
+        command: ["hyprctl", "activeworkspace", "-j"]
+
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    hereTimer.workspace = JSON.parse(this.text).id;
+                } catch (e) {}
+                hereTimer.restart();
+            }
+        }
+    }
+
     // the window is known to Hyprland a moment after it maps, so look a few times
     Timer {
         id: hereTimer
@@ -114,7 +133,7 @@ ApplicationWindow {
             });
             if (!t || ws < 0) {
                 Hyprland.refreshToplevels();
-                if (++tries < 15)
+                if (++tries < 50)
                     restart();
                 return;
             }
