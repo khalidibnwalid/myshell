@@ -23,7 +23,7 @@ Rectangle {
     property int cornerRadius: 24
     readonly property string avatarSource: NotificationService.iconSource(image || appIcon)
     // a picture file sent as the icon or image (a screenshot): shown as a preview under the text
-    readonly property bool isPicture: /\.(png|jpe?g|webp|gif|bmp)$/i.test(image || appIcon || "")
+    readonly property bool isPicture: NotificationService.isPicture(image || appIcon)
 
     // a symbol for the common action names, so the buttons read at a glance
     function actionIcon(a) {

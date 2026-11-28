@@ -98,6 +98,17 @@ Singleton {
         return Math.floor(s / 86400) + "d";
     }
 
+    // a picture file sent as the image or icon (a screenshot) rather than an app's own icon, which
+    // also arrives as a path: icons live in system or theme folders or have "icon" in their name
+    function isPicture(icon) {
+        if (!icon || !/\.(png|jpe?g|webp|gif|bmp)$/i.test(icon))
+            return false;
+        const path = icon.startsWith("image://icon/") ? icon.substring("image://icon/".length) : icon;
+        if (!path.startsWith("/") && !path.startsWith("file://"))
+            return false;
+        return !/^\/(usr|opt|nix|var\/lib|snap)\/|\/(icons?|pixmaps|hicolor|share\/applications)\/|icon|logo/i.test(path.replace("file://", ""));
+    }
+
     function iconSource(icon) {
         if (!icon)
             return "";
