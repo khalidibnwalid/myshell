@@ -17,6 +17,7 @@ Singleton {
     readonly property alias dock: jsonAdapter.dock
     readonly property alias idle: jsonAdapter.idle
     readonly property alias polkit: jsonAdapter.polkit
+    readonly property alias assistant: jsonAdapter.assistant
     readonly property alias fileChooser: jsonAdapter.fileChooser
     readonly property alias bar: jsonAdapter.bar
     readonly property alias notifications: jsonAdapter.notifications
@@ -76,7 +77,7 @@ Singleton {
 
     // --- config.json is the hand-written base; what the Settings window changes
     // is stored as a difference in config.overrides.json (git-ignored, generated) ---
-    readonly property var objectSections: ["appearance", "layout", "capture", "dock", "autocomplete", "display", "bar", "notifications", "idle", "polkit", "fileChooser", "widgets"]
+    readonly property var objectSections: ["appearance", "layout", "capture", "dock", "autocomplete", "display", "bar", "notifications", "idle", "polkit", "assistant", "fileChooser", "widgets"]
     readonly property var plainSections: ["keyboard", "hyprland", "search", "clipboard", "apps"]
     readonly property var wholeValues: ["monitors", "screenDim", "recentColors", "widgetItems"]
     property var baseData: ({})
@@ -350,6 +351,14 @@ Singleton {
                 // scripts/polkit-face/install.sh (a PAM change that only root can make); it does
                 // nothing until that script has run, so it is on by default
                 property bool faceUnlock: true
+            }
+
+            // Octo as a small assistant at the top middle (modules/Assistant)
+            property JsonObject assistant
+
+            assistant: JsonObject {
+                // its look: "chip" (glass pill, ghost in a round tile), "island" (black pill), "tab" (hangs from the top edge) or "notch" (a pitch-black tab)
+                property string style: "chip"
             }
 
             // the open/save dialogs of other apps drawn by the shell (modules/FileChooser, xdg-desktop-portal)

@@ -16,6 +16,7 @@ import "apps/Timer"
 import "modules/Notifications"
 import "modules/Polkit"
 import "modules/OSD"
+import "modules/Assistant"
 import "modules/QuickSettings"
 import "modules/ScreenDim"
 import "modules/ScreenTools"
@@ -117,6 +118,10 @@ Scope {
     }
 
     StatusOsd {
+    }
+
+    // Octo as a small assistant at the top middle (qs ipc call assistant ask "...")
+    Assistant {
     }
 
     Workspaces {

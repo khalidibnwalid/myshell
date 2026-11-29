@@ -243,6 +243,16 @@
         }
       }
     },
+    "assistant": {
+      "type": "object",
+      "properties": {
+        "style": {
+          "type": "string",
+          "enum": ["chip", "island", "tab", "notch"],
+          "description": "How Octo the assistant looks at the top of the screen: Chip (glass pill), Island (black pill), Tab (hangs from the top edge) or Notch (a pitch-black Tab)"
+        }
+      }
+    },
     "idle": {
       "type": "object",
       "properties": {

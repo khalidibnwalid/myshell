@@ -154,6 +154,15 @@ ApplicationWindow {
             "component": facePage
         },
         {
+            "key": "assistant",
+            "name": "Assistant",
+            "icon": "smart_toy",
+            "experimental": true,
+            "group": "Personalisation",
+            "keywords": "assistant octo mascot ghost helper chip island tab listening microphone wave",
+            "component": assistantPage
+        },
+        {
             "key": "launcher",
             "name": "Launcher",
             "icon": "search",
@@ -646,6 +655,13 @@ ApplicationWindow {
         id: lockPage
 
         LockPage {
+        }
+    }
+
+    Component {
+        id: assistantPage
+
+        AssistantPage {
         }
     }
 
