@@ -4,6 +4,7 @@ import "../../../config"
 import "../../../services"
 import QtQuick
 import QtQuick.Layouts
+import Quickshell
 
 SettingsPage {
     id: page
@@ -42,8 +43,19 @@ SettingsPage {
     onInnerChanged: swap()
     title: inner === "" ? "Face unlock" : innerNames[inner][0]
     subtitle: inner === "" ? (Config.idle.faceUnlock ? "The lock screen looks for your face first" : "Face unlock is off") : innerNames[inner][1]
-    Component.onCompleted: if (!Howdy.loaded && !Howdy.busy)
-        Howdy.load()
+    Component.onCompleted: {
+        Howdy.checkSetup();
+        if (!Howdy.loaded && !Howdy.busy)
+            Howdy.load();
+    }
+
+    // the setup steps are done in a terminal: notice them while the page is open
+    Timer {
+        interval: 3000
+        running: page.visible
+        repeat: true
+        onTriggered: Howdy.checkSetup()
+    }
 
     headerActions: [
         PillButton {
@@ -110,6 +122,25 @@ SettingsPage {
                     Howdy.edit("disabled", on ? "false" : "true");
                     Howdy.apply();
                 }
+            }
+        }
+
+        SettingRow {
+            icon: "admin_panel_settings"
+            title: "Administrator prompts"
+            description: Howdy.polkitReady ? "Octo looks for you in password prompts. After it knows you, you choose Allow or Decline; without a match the password works as usual" : "Needs a one-time setup that only root can do: copy the command, run it in a terminal, then come back"
+
+            PillButton {
+                visible: !Howdy.polkitReady
+                icon: "content_copy"
+                text: "Copy command"
+                onClicked: Quickshell.clipboardText = "sudo " + Quickshell.shellDir + "/scripts/polkit-face/install.sh"
+            }
+
+            ToggleSwitch {
+                visible: Howdy.polkitReady
+                checked: Config.polkit.faceUnlock
+                onToggled: on => Config.polkit.faceUnlock = on
             }
         }
 
@@ -291,6 +322,7 @@ SettingsPage {
                     fillColor: Config.idle.octoFill
                     borderColor: Config.idle.octoBorder
                     inkColor: Config.idle.octoFace
+                    cameraRef: stage.parent
                     running: page.visible
                 }
             }
@@ -314,12 +346,24 @@ SettingsPage {
             Segmented {
                 model: [
                     { "label": "Asleep", "value": "idle" },
+                    { "label": "Awake", "value": "awake" },
                     { "label": "Scanning", "value": "scan" },
                     { "label": "Recognised", "value": "success" },
                     { "label": "Not recognised", "value": "fail" }
                 ]
                 value: page.previewMood
                 onSelected: v => page.previewMood = v
+            }
+        }
+
+        SettingRow {
+            icon: "visibility"
+            title: "Eyes follow your face"
+            description: "While a scan runs Octo looks where you are. It uses the colour camera only, keeps no picture, and stops when the scan ends"
+
+            ToggleSwitch {
+                checked: Config.idle.octoTrack
+                onToggled: on => Config.idle.octoTrack = on
             }
         }
 

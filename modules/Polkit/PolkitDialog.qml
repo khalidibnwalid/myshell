@@ -1,9 +1,12 @@
 import "../../components/"
+import "../../components/octo/"
 import "../../config/"
+import "../../services/"
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Hyprland
+import Quickshell.Io
 import Quickshell.Services.Polkit
 import Quickshell.Wayland
 
@@ -17,6 +20,72 @@ Scope {
     readonly property var flow: agent.flow
     // the screen the user is looking at
     readonly property var targetScreen: Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor?.name) ?? Quickshell.screens[0]
+
+    // --- Howdy in the prompt ---
+    // With scripts/polkit-face/install.sh the PAM check for polkit asks Howdy first. After a match its
+    // helper (running as root) connects to this socket and waits for "allow" or "decline"; the dialog
+    // shows Octo and the two buttons. No match, or the shell not listening, means the password prompt.
+    property string uid: ""
+    property bool faceMatched: false
+    // you went for the password field: the face scan is ignored from then on
+    property bool faceSkipped: false
+    property var faceSocket: null
+    readonly property bool faceEnabled: Howdy.polkitReady && (Config.polkit.faceUnlock ?? true) && uid !== ""
+    readonly property string faceState: !faceEnabled || faceSkipped || flow === null ? "off" : (faceMatched ? "success" : ((flow?.isResponseRequired ?? false) ? "failed" : "scanning"))
+
+    function answerFace(allow) {
+        if (!faceSocket)
+            return;
+        faceSocket.write(allow ? "allow\n" : "decline\n");
+        faceSocket.flush();
+        faceMatched = false;
+    }
+
+    // the camera is asked about faces only while the scan runs
+    onFaceStateChanged: FaceTrack.want("polkit", faceState === "scanning")
+
+    function dropFace() {
+        faceSkipped = false;
+        if (faceSocket)
+            faceSocket.connected = false;
+        faceSocket = null;
+        faceMatched = false;
+    }
+
+    // a new request, or none: nothing is left over from the one before
+    onFlowChanged: dropFace()
+
+    Process {
+        running: true
+        command: ["id", "-u"]
+
+        stdout: StdioCollector {
+            onStreamFinished: root.uid = text.trim()
+        }
+    }
+
+    SocketServer {
+        active: root.faceEnabled
+        path: "/run/quickshell-polkit/" + root.uid + ".sock"
+
+        handler: Socket {
+            Component.onCompleted: {
+                if (root.flow !== null && !root.faceSkipped && root.faceState !== "failed") {
+                    root.dropFace();
+                    root.faceSocket = this;
+                    root.faceMatched = true;
+                } else {
+                    connected = false;
+                }
+            }
+            onConnectedChanged: {
+                if (!connected && root.faceSocket === this) {
+                    root.faceSocket = null;
+                    root.faceMatched = false;
+                }
+            }
+        }
+    }
 
     PolkitAgent {
         id: agent
@@ -55,8 +124,18 @@ Scope {
                 anchors.centerIn: parent
                 icon: "lock"
                 title: "Authentication required"
-                message: root.flow?.message ?? ""
-                buttons: [
+                message: (root.faceMatched ? "It's you. Allow this?\n" : "") + (root.flow?.message ?? "")
+                buttons: root.faceMatched ? [
+                    {
+                        "text": "Decline",
+                        "key": "decline"
+                    },
+                    {
+                        "text": "Allow",
+                        "key": "allow",
+                        "primary": true
+                    }
+                ] : [
                     {
                         "text": "Cancel",
                         "key": "cancel"
@@ -68,7 +147,18 @@ Scope {
                         "enabled": field.canSubmit
                     }
                 ]
-                onButtonClicked: key => key === "ok" ? field.submit() : root.flow?.cancelAuthenticationRequest()
+                onButtonClicked: key => {
+                    if (key === "allow") {
+                        root.answerFace(true);
+                    } else if (key === "decline") {
+                        root.answerFace(false);
+                        root.flow?.cancelAuthenticationRequest();
+                    } else if (key === "ok") {
+                        field.submit();
+                    } else {
+                        root.flow?.cancelAuthenticationRequest();
+                    }
+                }
                 onFailedChanged: {
                     if (failed) {
                         shake();
@@ -77,6 +167,29 @@ Scope {
                     }
                 }
                 Component.onCompleted: passwordInput.forceActiveFocus()
+
+                // Octo is here for every prompt: asleep while it waits for the password, shaken by a wrong
+                // one, and looking for your face while Howdy runs (when that is on)
+                Item {
+                    Layout.alignment: Qt.AlignHCenter
+                    implicitWidth: 110
+                    implicitHeight: Math.round(110 * 2296 / 1760)
+                    visible: Config.idle.octoEnabled
+
+                    Octo {
+                        anchors.fill: parent
+                        implicitWidth: 110
+                        mood: root.faceState === "scanning" ? "scan" : (root.faceState === "success" ? "success" : (root.faceState === "failed" || dialog.failed ? "fail" : "idle"))
+                        opacity: Config.idle.octoOpacity
+                        fillColor: Config.idle.octoFill
+                        borderColor: Config.idle.octoBorder
+                        inkColor: Config.idle.octoFace
+                        cameraRef: window.contentItem
+                        faceSeen: FaceTrack.seen
+                        faceX: FaceTrack.gazeX
+                        faceY: FaceTrack.gazeY
+                    }
+                }
 
                 // only when more than one account may approve (e.g. several administrators)
                 Segmented {
@@ -94,16 +207,40 @@ Scope {
                 Rectangle {
                     id: field
 
-                    readonly property bool canSubmit: (root.flow?.isResponseRequired ?? false) && passwordInput.text !== ""
+                    // typed before the prompt arrived: sent the moment it does
+                    property bool queued: false
+                    readonly property bool canSubmit: passwordInput.text !== ""
 
                     function submit() {
-                        if (canSubmit) {
+                        if (!canSubmit)
+                            return;
+                        if (root.flow?.isResponseRequired ?? false) {
                             root.flow.submit(passwordInput.text);
                             passwordInput.text = "";
+                            queued = false;
+                        } else {
+                            // the face scan is still running: it no longer matters
+                            queued = true;
+                            root.faceSkipped = true;
                         }
                     }
 
+                    Connections {
+                        target: root.flow
+
+                        function onIsResponseRequiredChanged() {
+                            if (field.queued && root.flow.isResponseRequired)
+                                field.submit();
+                        }
+                    }
+
+                    // pressing the field ends the face scan's say in this prompt
+                    TapHandler {
+                        onTapped: root.faceSkipped = true
+                    }
+
                     Layout.fillWidth: true
+                    visible: !root.faceMatched
                     implicitHeight: 54
                     radius: 27
                     color: passwordInput.activeFocus ? Appearance.surfaceHighColor : Appearance.surfaceColor
@@ -139,8 +276,8 @@ Scope {
                         font.letterSpacing: (root.flow?.responseVisible ?? false) ? 0 : 3
                         echoMode: (root.flow?.responseVisible ?? false) ? TextInput.Normal : TextInput.Password
                         passwordCharacter: "●"
-                        enabled: root.flow?.isResponseRequired ?? false
                         activeFocusOnPress: true
+                        onTextEdited: root.faceSkipped = true
                         selectByMouse: false
                         onAccepted: field.submit()
                     }

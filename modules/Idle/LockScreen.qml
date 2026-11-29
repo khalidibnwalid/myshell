@@ -83,6 +83,9 @@ Item {
         interval: 4000
         onTriggered: root.armed = ""
     }
+    // the camera is asked about faces only while the scan runs
+    onFaceStateChanged: FaceTrack.want("lock", faceState === "scanning")
+    Component.onDestruction: FaceTrack.want("lock", false)
     onFailedChanged: {
         if (failed)
             shake.restart();
@@ -234,6 +237,10 @@ Item {
                     fillColor: Config.idle.octoFill
                     borderColor: Config.idle.octoBorder
                     inkColor: Config.idle.octoFace
+                    cameraRef: root
+                    faceSeen: FaceTrack.seen
+                    faceX: FaceTrack.gazeX
+                    faceY: FaceTrack.gazeY
                     mood: root.faceState === "scanning" ? "scan" : (root.faceState === "success" ? "success" : (root.faceState === "failed" ? "fail" : "idle"))
                 }
 

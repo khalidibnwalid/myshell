@@ -335,6 +335,8 @@ Singleton {
                 property string octoFill: "#ffffff"
                 property string octoBorder: "#c4c4c8"
                 property string octoFace: "#0d0d0d"
+                // while a scan runs the eyes follow your face in the camera (scripts/face-track.py)
+                property bool octoTrack: true
                 property real octoOpacity: 0.65
                 property int octoSize: 130
             }
@@ -344,6 +346,10 @@ Singleton {
 
             polkit: JsonObject {
                 property bool enabled: true
+                // Howdy in these prompts: after a match the dialog asks Allow or Decline. Needs
+                // scripts/polkit-face/install.sh (a PAM change that only root can make); it does
+                // nothing until that script has run, so it is on by default
+                property bool faceUnlock: true
             }
 
             // the open/save dialogs of other apps drawn by the shell (modules/FileChooser, xdg-desktop-portal)

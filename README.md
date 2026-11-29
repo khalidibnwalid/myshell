@@ -105,6 +105,14 @@ The shell uses that service only when the file exists and Settings → Lock & id
 
 Choose a wallpaper in Settings → Appearance. The selected image is shared by the desktop and lock screen.
 
+#### Face in administrator prompts
+
+The shell's own password dialog (the polkit agent) can look for your face too. Octo shows in the dialog while Howdy looks; after it knows you the dialog says "It's you. Allow this?" with **Allow** and **Decline**, so a match alone never approves anything. With no match, or when the shell is not running, the password prompt works as before.
+
+PAM can only be changed by root, so this is a one-time step in a terminal: `sudo ~/.config/quickshell/scripts/polkit-face/install.sh` (Settings → Face unlock → Administrator prompts copies the command), then switch the option on. `sudo .../install.sh --remove` puts everything back. It adds two lines before the login stack in `/etc/pam.d/polkit-1` (the original is kept as `polkit-1.quickshell-backup`) and a small root-owned helper in `/usr/local/lib/quickshell-polkit/`; the helper asks the shell through a socket in `/run/quickshell-polkit/` and logs to the journal (`journalctl -t quickshell-polkit`). Keep a terminal with `sudo` open while you test.
+
+This asks for your consent, it does not prove it: anything running as you could answer "allow" while your face is in front of the camera. For prompts you want to be sure of, decline and type the password.
+
 ### Administrator prompts (polkit)
 
 The shell is the polkit agent (`modules/Polkit/`, `Quickshell.Services.Polkit`). When a program asks for administrator rights (`pkexec`, Settings pages, disk and printer tools) a glass dialog (`components/GlassDialog.qml`, blurred by the `quickshell-polkit` layer rule) asks for your password; Escape cancels. Only one agent can be registered, so another one (`polkit-gnome`, `lxqt-policykit`, `hyprpolkitagent`) must not be started with the session. To use another agent instead, turn it off in Settings → Lock & idle or set `"polkit": { "enabled": false }` in `config.json` (default: on).
@@ -241,4 +249,5 @@ Settings → Autocomplete (experimental, off by default) turns on word suggestio
 
 - Install with `cd ~/.config/quickshell/greeter && sudo ./install.sh <username>`. This installs `greetd` and writes `/etc/greetd/`; then `sudo systemctl enable greetd`.
 - The pill at the bottom left picks the session. It lists the `.desktop` files in `/usr/share/wayland-sessions` (`Tab` in the password field also cycles them), and the last one used is remembered in `/var/cache/quickshell-greeter`. The buttons at the bottom right restart and power off.
+- Face login: `sudo ./install.sh <username> --face` adds `auth sufficient pam_howdy.so` to `/etc/pam.d/greetd` (the original is kept as `greetd.quickshell-backup`; `--no-face` removes the line). The scan starts when the greeter appears and Octo shows it, using the colours, opacity and size from Settings → Face unlock (copied again each time you run the script). The password always works as well, and clicking Octo after a miss scans again. A face does not unlock the login keyring (gnome-keyring or kwallet): its password is only available when you type yours.
 - Keep a spare TTY (`Ctrl + Alt + F3`) open while testing; check `journalctl -u greetd` if the screen does not appear.

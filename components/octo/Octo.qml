@@ -15,6 +15,23 @@ Item {
     property color inkColor: "#0d0d0d"
     property color fillColor: "#ffffff"
     property color borderColor: "#c4c4c8"
+    property color heartColor: "#e63946"
+    // after a miss or a match Octo settles into the calm awake pose by itself
+    property bool settleAfter: true
+    // an item whose top middle is where the camera is (the screen, a window): the eyes look at it while scanning
+    property Item cameraRef: null
+    // a face the camera sees, as a gaze offset (see services/FaceTrack): while it scans the eyes follow it
+    property bool faceSeen: false
+    property real faceX: 0
+    property real faceY: 0
+
+    // the screen can move or be resized while it scans
+    Timer {
+        interval: 1000
+        running: root.visible && root.cameraRef !== null
+        repeat: true
+        onTriggered: root.aim()
+    }
 
     // the engine's events: success-done, fail-done, locked-out, unlocked
     signal finished(string event)
@@ -24,9 +41,26 @@ Item {
     implicitWidth: 150
     implicitHeight: Math.round(implicitWidth * 2296 / 1760)
 
+    // the eyes turn heart-coloured while it is in love
+    readonly property color eyeColor: f && f.he > 0.01 ? Qt.tint(inkColor, Qt.alpha(heartColor, Math.min(1, f.he))) : inkColor
+
     property var f: null
     property var engine: null
     readonly property var dat: OctoData.DATA
+
+    // the direction from Octo's eyes to the camera, as a gaze offset
+    function aim() {
+        if (!engine)
+            return;
+        if (!cameraRef) {
+            engine.setLook(null, 0);
+            return;
+        }
+        const t = root.mapFromItem(cameraRef, cameraRef.width / 2, 0);
+        const dx = t.x - width / 2, dy = t.y - height * 0.42;
+        const len = Math.max(1, Math.hypot(dx, dy));
+        engine.setLook(dx / len * 90, dy / len * 64);
+    }
 
     function sync() {
         if (engine)
@@ -35,26 +69,40 @@ Item {
             });
     }
 
-    onMoodChanged: sync()
+    onMoodChanged: {
+        aim();
+        sync();
+    }
+    onCameraRefChanged: aim()
+    onFaceSeenChanged: pushFace()
+    onFaceXChanged: pushFace()
+    onFaceYChanged: pushFace()
+
+    function pushFace() {
+        if (!engine)
+            return;
+        if (faceSeen)
+            engine.setTrack(faceX, faceY);
+        else
+            engine.setTrack(null, 0);
+    }
     Component.onCompleted: {
         engine = Engine.create(OctoData.DATA, Math.floor(Math.random() * 1e6), false);
-        engine.onEvent = ev => root.finished(ev);
+        engine.onEvent = ev => {
+            if (root.settleAfter && (ev === "fail-done" || ev === "success-done"))
+                engine.setState("awake");
+            root.finished(ev);
+        };
         sync();
         f = engine.frame();
+        Qt.callLater(aim);
     }
 
+    // one step and one new drawing per screen frame, as in the HTML reference
     FrameAnimation {
         running: root.running && root.engine !== null
-        // the springs run every frame, the drawing is rebuilt about 40 times a second: building
-        // and tessellating the outline is the costly part
-        property real owed: 0
-
         onTriggered: {
-            owed += frameTime;
-            if (owed < 0.024)
-                return;
-            root.engine.step(Math.min(owed, 0.05));
-            owed = 0;
+            root.engine.step(Math.min(frameTime, 0.05));
             root.f = root.engine.frame();
         }
     }
@@ -120,7 +168,7 @@ Item {
                     ]
 
                     Repeater {
-                        model: Object.keys(root.dat.expressions).filter(n => root.dat.expressions[n].deco && n !== "sleepy")
+                        model: Object.keys(root.dat.expressions).filter(n => root.dat.expressions[n].deco && n !== "sleepy" && n !== "happy" && n !== "heartEyes")
 
                         OctoPaths {
                             required property string modelData
@@ -186,8 +234,8 @@ Item {
                 preferredRendererType: Shape.CurveRenderer
 
                 ShapePath {
-                    fillColor: root.inkColor
-                    strokeColor: root.f && root.f.eyeStroke > 0.5 ? root.inkColor : "transparent"
+                    fillColor: root.eyeColor
+                    strokeColor: root.f && root.f.eyeStroke > 0.5 ? root.eyeColor : "transparent"
                     strokeWidth: root.f && root.f.eyeStroke > 0.5 ? root.f.eyeStroke : -1
                     joinStyle: ShapePath.RoundJoin
 
@@ -197,8 +245,8 @@ Item {
                 }
 
                 ShapePath {
-                    fillColor: root.inkColor
-                    strokeColor: root.f && root.f.eyeStroke > 0.5 ? root.inkColor : "transparent"
+                    fillColor: root.eyeColor
+                    strokeColor: root.f && root.f.eyeStroke > 0.5 ? root.eyeColor : "transparent"
                     strokeWidth: root.f && root.f.eyeStroke > 0.5 ? root.f.eyeStroke : -1
                     joinStyle: ShapePath.RoundJoin
 
@@ -214,6 +262,57 @@ Item {
 
                     PathSvg {
                         path: root.f ? root.f.mouth : ""
+                    }
+                }
+            }
+
+            // hearts float up from the head and fade
+            Repeater {
+                model: 14
+
+                Item {
+                    id: heart
+
+                    required property int index
+                    readonly property var h: root.f && root.f.hearts.length > index ? root.f.hearts[index] : null
+
+                    opacity: h ? h.op : 0
+                    visible: opacity > 0.01
+                    transform: [
+                        Translate {
+                            x: heart.h ? -root.dat.hearts[heart.h.gi].cx : 0
+                            y: heart.h ? -root.dat.hearts[heart.h.gi].cy : 0
+                        },
+                        Scale {
+                            xScale: heart.h ? heart.h.k : 1
+                            yScale: heart.h ? heart.h.k : 1
+                        },
+                        Rotation {
+                            angle: heart.h ? heart.h.rot : 0
+                        },
+                        Translate {
+                            x: heart.h ? heart.h.x : 0
+                            y: heart.h ? heart.h.y : 0
+                        }
+                    ]
+
+                    Item {
+                        transform: [
+                            Scale {
+                                xScale: root.dat.decoMap.s
+                                yScale: root.dat.decoMap.s
+                            },
+                            Translate {
+                                x: root.dat.decoMap.tx
+                                y: root.dat.decoMap.ty
+                            }
+                        ]
+
+                        OctoPaths {
+                            tf: root.dat.expressions.heartEyes.deco.tf
+                            paths: heart.h ? [root.dat.hearts[heart.h.gi].d] : []
+                            fillColor: root.heartColor
+                        }
                     }
                 }
             }

@@ -9,6 +9,16 @@ QtObject {
     readonly property color accentColorLight: "#abdeff"
     readonly property string fontFamily: "Adwaita Sans"
 
+    // the face login and the Octo mascot: install.sh writes these from your config (idle.*), and
+    // faceUnlock is true only when /etc/pam.d/greetd has pam_howdy
+    readonly property bool faceUnlock: false
+    readonly property bool octoEnabled: true
+    readonly property color octoFill: "#ffffff"
+    readonly property color octoBorder: "#c4c4c8"
+    readonly property color octoFace: "#0d0d0d"
+    readonly property real octoOpacity: 0.65
+    readonly property int octoSize: 130
+
     readonly property bool isLight: bgColor.hslLightness > 0.55
     readonly property real accentBrightness: 0.2126 * accentColor.r + 0.7152 * accentColor.g + 0.0722 * accentColor.b
     readonly property color accentContrastColor: {

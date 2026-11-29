@@ -236,6 +236,10 @@
         "enabled": {
           "type": "boolean",
           "description": "Use the shell as the polkit agent (password prompts for administrator actions); turn off to run another agent"
+        },
+        "faceUnlock": {
+          "type": "boolean",
+          "description": "Look for your face in administrator prompts and ask Allow or Decline after a match (needs scripts/polkit-face/install.sh)"
         }
       }
     },
@@ -267,6 +271,7 @@
           "description": "Try face recognition (Howdy) on the lock screen before asking for the password"
         },
         "octoEnabled": { "type": "boolean", "description": "Show the Octo mascot while the face scan runs on the lock screen" },
+        "octoTrack": { "type": "boolean", "description": "While a face scan runs, the Octo mascot's eyes follow your face in the camera (the colour camera only, nothing is saved)" },
         "octoFill": { "type": "string", "description": "Colour of the Octo mascot's body (#rrggbb)" },
         "octoBorder": { "type": "string", "description": "Colour of the Octo mascot's outline (#rrggbb)" },
         "octoFace": { "type": "string", "description": "Colour of the Octo mascot's eyes, mouth and extras (#rrggbb)" },

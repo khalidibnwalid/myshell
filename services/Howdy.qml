@@ -52,6 +52,8 @@ Singleton {
     // the howdy program is installed, and the lock screen's PAM service exists
     property bool installed: false
     property bool pamReady: false
+    // scripts/polkit-face/install.sh has put Howdy into the polkit PAM service
+    property bool polkitReady: false
     property bool busy: false
     property string busyText: ""
     property string error: ""
@@ -60,6 +62,7 @@ Singleton {
     function checkSetup() {
         installedProc.running = true;
         pamProc.running = true;
+        polkitProc.running = true;
     }
 
     // writes the PAM service the lock screen uses: face first, then the normal login stack
@@ -245,5 +248,12 @@ Singleton {
             root.finish(code, pamErr.text);
             root.checkSetup();
         }
+    }
+
+    Process {
+        id: polkitProc
+
+        command: ["sh", "-c", "grep -q quickshell-polkit /etc/pam.d/polkit-1"]
+        onExited: code => root.polkitReady = code === 0
     }
 }

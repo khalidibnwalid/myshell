@@ -1,3 +1,4 @@
+import "octo"
 import QtQuick
 import QtQuick.Effects
 import QtQuick.Layouts
@@ -71,9 +72,65 @@ ShellRoot {
         power.running = true;
     }
 
+    // the face login (pam_howdy runs first inside greetd's own PAM check): "off", "scanning",
+    // "success" or "failed". The session starts as soon as the greeter does, so the scan runs
+    // while you look at the screen; the password prompt arrives when it did not know you.
+    property string faceState: "off"
+    // greetd asked for the password and no one has answered yet
+    property bool wantPassword: false
+    readonly property bool showMascot: faceState !== "off" && Theme.octoEnabled && Theme.faceUnlock
+    readonly property string faceCaption: faceState === "scanning" ? "Looking for your face…" : (faceState === "success" ? "Welcome back" : (faceState === "failed" ? "Not recognised. Click the face to retry, or type your password." : ""))
+
+    function startFace() {
+        if (!Theme.faceUnlock || !Greetd.available || Greetd.state !== GreetdState.Inactive)
+            return;
+        root.wantPassword = false;
+        root.faceState = "scanning";
+        Greetd.createSession(root.userName);
+    }
+
+    // click on the mascot after a miss: end the waiting session and look again
+    function retryFace() {
+        if (root.faceState !== "failed" || root.busy)
+            return;
+        root.password = "";
+        root.statusText = "";
+        root.faceState = "scanning";
+        if (Greetd.state !== GreetdState.Inactive) {
+            root.wantPassword = false;
+            Greetd.cancelSession();
+        }
+        faceRestart.restart();
+    }
+
+    function launchSession() {
+        root.statusText = "Welcome";
+        lastWriter.running = true;
+        const cmd = root.session.exec.replace(/%[a-zA-Z]/g, "").trim().split(/\s+/);
+        // systemd-cat sends the session's output to the journal instead of the console
+        Greetd.launch(["systemd-cat", "-t", "session"].concat(cmd), ["XDG_SESSION_TYPE=wayland"], true);
+    }
+
+    Timer {
+        id: faceRestart
+
+        interval: 400
+        onTriggered: root.startFace()
+    }
+
+    // the mascot gets a moment to celebrate before the session starts
+    Timer {
+        id: launchTimer
+
+        interval: 1700
+        onTriggered: root.launchSession()
+    }
+
     Component.onCompleted: {
         if (!Greetd.available)
             root.statusText = "greetd is not running";
+        else
+            root.startFace();
     }
 
     property string password: ""
@@ -95,12 +152,16 @@ ShellRoot {
         root.sessionMenu = false;
         root.busy = true;
         root.statusText = "Checking…";
-        if (Greetd.state === GreetdState.Inactive)
+        if (Greetd.state === GreetdState.Inactive) {
+            if (Theme.faceUnlock)
+                root.faceState = "scanning";
             Greetd.createSession(root.userName);
-        else {
+        } else if (root.wantPassword) {
+            root.wantPassword = false;
             Greetd.respond(root.password);
             root.password = "";
         }
+        // otherwise the face scan is still running: the password goes in when greetd asks for it
     }
 
     Connections {
@@ -108,9 +169,19 @@ ShellRoot {
 
         function onAuthMessage(message, error, responseRequired, echoResponse) {
             if (responseRequired) {
-                Greetd.respond(root.password);
-                root.password = "";
+                if (root.password !== "") {
+                    Greetd.respond(root.password);
+                    root.password = "";
+                } else {
+                    // the face scan is over and greetd waits for the password
+                    root.wantPassword = true;
+                    root.busy = false;
+                    if (root.faceState === "scanning")
+                        root.faceState = "failed";
+                }
             } else {
+                if (!error && /matched/i.test(message))
+                    root.faceState = "success";
                 root.statusText = error ? message : "";
                 Greetd.respond("");
             }
@@ -119,21 +190,25 @@ ShellRoot {
         function onAuthFailure(message) {
             root.busy = false;
             root.password = "";
+            root.wantPassword = false;
             root.statusText = "Wrong password";
+            if (root.faceState !== "off")
+                root.faceState = "failed";
             Greetd.cancelSession();
         }
 
         function onReadyToLaunch() {
-            root.statusText = "Welcome";
-            lastWriter.running = true;
-            const cmd = root.session.exec.replace(/%[a-zA-Z]/g, "").trim().split(/\s+/);
-            // systemd-cat sends the session's output to the journal instead of the console
-            Greetd.launch(["systemd-cat", "-t", "session"].concat(cmd), ["XDG_SESSION_TYPE=wayland"], true);
+            if (root.faceState === "success")
+                launchTimer.start();
+            else
+                root.launchSession();
         }
 
         function onError(error) {
             root.busy = false;
             root.statusText = error;
+            if (root.faceState !== "off")
+                root.faceState = "failed";
         }
     }
 
@@ -150,6 +225,7 @@ ShellRoot {
             color: Theme.bgColor
 
             Item {
+                id: screenRoot
                 anchors.fill: parent
 
                 Image {
@@ -245,6 +321,49 @@ ShellRoot {
                         anchors.bottom: parent.bottom
                         anchors.bottomMargin: Math.round(parent.height * 0.14)
                         spacing: 0
+
+                        // the face login mascot, above the picture
+                        Item {
+                            Layout.alignment: Qt.AlignHCenter
+                            Layout.bottomMargin: 10
+                            implicitWidth: Theme.octoSize
+                            implicitHeight: root.showMascot && octo.status === Loader.Ready ? Math.round(Theme.octoSize * 2296 / 1760) : 0
+                            visible: implicitHeight > 0
+                            opacity: root.showMascot ? 1 : 0
+
+                            Behavior on implicitHeight { NumberAnimation { duration: Theme.animSlow; easing.type: Easing.OutCubic } }
+                            Behavior on opacity { NumberAnimation { duration: Theme.animSlow } }
+
+                            // loaded only for face login, and by a Loader: if the mascot files are
+                            // missing or broken the login screen still works without it
+                            Loader {
+                                id: octo
+                                anchors.bottom: parent.bottom
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                active: Theme.faceUnlock && Theme.octoEnabled
+                                source: "octo/Octo.qml"
+                                width: Theme.octoSize
+                                height: item ? item.implicitHeight : 0
+                                onLoaded: {
+                                    item.implicitWidth = Qt.binding(() => Theme.octoSize);
+                                    item.width = Qt.binding(() => octo.width);
+                                    item.height = Qt.binding(() => octo.height);
+                                    item.opacity = Theme.octoOpacity;
+                                    item.fillColor = Theme.octoFill;
+                                    item.borderColor = Theme.octoBorder;
+                                    item.inkColor = Theme.octoFace;
+                                    item.cameraRef = screenRoot;
+                                    item.mood = Qt.binding(() => root.faceState === "scanning" ? "scan" : (root.faceState === "success" ? "success" : (root.faceState === "failed" ? "fail" : "idle")));
+                                }
+                            }
+
+                            MouseArea {
+                                anchors.fill: octo
+                                enabled: root.faceState === "failed" && root.showMascot
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.retryFace()
+                            }
+                        }
 
                         Rectangle {
                             Layout.alignment: Qt.AlignHCenter
@@ -396,7 +515,7 @@ ShellRoot {
                             Layout.preferredWidth: 420
                             Layout.preferredHeight: 18
                             horizontalAlignment: Text.AlignHCenter
-                            text: root.statusText
+                            text: root.statusText || root.faceCaption
                             color: root.failed ? Theme.accentColor : Theme.mutedColor
                             font.family: Theme.fontFamily
                             font.pixelSize: 13
