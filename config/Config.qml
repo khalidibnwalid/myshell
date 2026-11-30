@@ -359,6 +359,10 @@ Singleton {
             assistant: JsonObject {
                 // its look: "chip" (glass pill, ghost in a round tile), "island" (black pill), "tab" (hangs from the top edge) or "notch" (a pitch-black tab)
                 property string style: "chip"
+                // say "Octo" and a command (scripts/octo-voice/setup.sh first); off by default because it opens the microphone
+                property bool voice: false
+                // "better" hears much more (about 430 MB of memory) or "light" (about 140 MB)
+                property string voiceModel: "better"
             }
 
             // the open/save dialogs of other apps drawn by the shell (modules/FileChooser, xdg-desktop-portal)

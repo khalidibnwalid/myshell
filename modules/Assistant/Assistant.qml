@@ -38,6 +38,8 @@ Scope {
     readonly property string style: ["chip", "island", "tab", "notch"].indexOf(Config.assistant.style) >= 0 ? Config.assistant.style : "chip"
     // the last answer, for `qs ipc call assistant answer`
     property string lastAnswer: ""
+    // what Octo heard you say after its name (shown in place of "Listening")
+    property string heard: ""
 
     signal allowed
     signal declined
@@ -67,6 +69,7 @@ Scope {
     function listen() {
         root.question = true;
         root.listening = true;
+        root.heard = "";
         sayTimer.stop();
         root.shown = true;
         listenTimer.restart();
@@ -91,6 +94,12 @@ Scope {
         listenTimer.stop();
         root.shown = false;
         root.listening = false;
+        root.heard = "";
+    }
+
+    // "Octo, open Sound settings": the voice (scripts/octo-voice) listens when Settings > Assistant turns it on
+    Voice {
+        assistant: root
     }
 
     Timer {
@@ -131,6 +140,13 @@ Scope {
         function style(name: string): void {
             if (name === "chip" || name === "island" || name === "tab" || name === "notch")
                 Config.assistant.style = name;
+        }
+
+        // qs ipc call assistant voice on|off|status: the same switch as in Settings > Assistant
+        function voice(mode: string): string {
+            if (mode === "on" || mode === "off")
+                Config.assistant.voice = mode === "on";
+            return Config.assistant.voice ? "on" : "off";
         }
 
         function dismiss(): void {

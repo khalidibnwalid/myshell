@@ -250,6 +250,15 @@
           "type": "string",
           "enum": ["chip", "island", "tab", "notch"],
           "description": "How Octo the assistant looks at the top of the screen: Chip (glass pill), Island (black pill), Tab (hangs from the top edge) or Notch (a pitch-black Tab)"
+        },
+        "voiceModel": {
+          "type": "string",
+          "enum": ["better", "light"],
+          "description": "Speech model for the voice: better hears much more (about 430 MB of memory), light uses about 140 MB"
+        },
+        "voice": {
+          "type": "boolean",
+          "description": "Listen for \"Octo\" and a spoken command (needs scripts/octo-voice/setup.sh); opens the microphone while on"
         }
       }
     },

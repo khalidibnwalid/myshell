@@ -4,6 +4,7 @@ import "../../config/"
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Io
 import Quickshell.Wayland
 
 // The assistant: a small pill at the top middle with Octo big in it (`style`: a glass chip with the ghost in a
@@ -54,6 +55,22 @@ PanelWindow {
             held = true;
     }
     onListeningChanged: octo.mood = listening ? "awake" : "success"
+
+    // how loud the microphone is (0..1). The microphone is only opened while Octo listens; the helper keeps
+    // no audio and only prints the level
+    property real micLevel: 0
+
+    Process {
+        command: ["python3", "-I", Quickshell.shellDir + "/scripts/mic-level.py"]
+        running: win.listening && win.shown
+        stdout: SplitParser {
+            onRead: data => win.micLevel = Math.max(0, Math.min(1, parseFloat(data) || 0))
+        }
+        onRunningChanged: {
+            if (!running)
+                win.micLevel = 0;
+        }
+    }
     Timer {
         id: leave
 
@@ -134,6 +151,8 @@ PanelWindow {
                 anchors.fill: parent
                 openTop: win.tab
                 active: win.listening
+                // quiet: short bars; speech: tall ones that move with the voice
+                level: Math.max(0.15, win.micLevel)
                 opacity: win.listening ? 1 : 0
 
                 Behavior on opacity {
@@ -174,7 +193,7 @@ PanelWindow {
 
                 StyledText {
                     Layout.fillWidth: true
-                    text: win.listening ? "Listening" : win.assistant.message
+                    text: win.listening ? (win.assistant.heard !== "" ? win.assistant.heard : "Listening") : win.assistant.message
                     color: win.dark ? "#ffffff" : Appearance.fgColor
                     font.pixelSize: 13
                     font.weight: Font.DemiBold
