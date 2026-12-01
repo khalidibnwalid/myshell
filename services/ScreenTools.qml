@@ -139,7 +139,10 @@ Singleton {
             + "r() { [ -n \"$w\" ] || return; hyprctl dispatch \"hl.dsp.focus({window=\\\"address:$w\\\"})\" >/dev/null 2>&1; hyprctl dispatch focuswindow \"address:$w\" >/dev/null 2>&1; }; "
             // the overlays go away a moment after their processes end, and the keyboard is only given back
             // once they have: so the focus is returned a little later, in the background, twice
-            + "rr() { ( sleep 0.25; r; sleep 0.6; r ) >/dev/null 2>&1 & }; "
+            // only once, and the second time only if the workspace is still the one the first gave back: a user who has
+            // switched workspace since is not pulled back to the window the shot was taken in
+            + "wsid() { hyprctl activeworkspace -j 2>/dev/null | sed -n 's/^[[:space:]]*\"id\": *\\(-\\?[0-9]*\\).*/\\1/p' | head -n1; }; "
+            + "rr() { [ -z \"$rd\" ] || return; rd=1; ( sleep 0.25; r; s=$(wsid); sleep 0.6; [ \"$(wsid)\" = \"$s\" ] && r ) >/dev/null 2>&1 & }; "
             + "hyprpicker -r -z >/dev/null 2>&1 & hp=$!; trap 'kill $hp 2>/dev/null; rr' EXIT; sleep 0.2; g=$(" + slurpCmd + ") || exit 0; " + shotScript;
         if (shotProc.running)
             return;
