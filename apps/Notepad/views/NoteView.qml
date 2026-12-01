@@ -99,6 +99,18 @@ Rectangle {
             topPadding: 14
             bottomPadding: 14
             background: null
+            Keys.onPressed: event => editMenu.handleKey(event)
+
+            TapHandler {
+                acceptedButtons: Qt.RightButton
+                onTapped: point => editMenu.openAt(point.position.x, point.position.y)
+            }
+
+            EditMenu {
+                id: editMenu
+
+                target: editor
+            }
         }
     }
 
@@ -129,6 +141,18 @@ Rectangle {
             font.pixelSize: 15
             onLinkActivated: link => Qt.openUrlExternally(link)
             onLinkHovered: link => viewText.overLink = link !== ""
+            Keys.onPressed: event => viewMenu.handleKey(event)
+
+            TapHandler {
+                acceptedButtons: Qt.RightButton
+                onTapped: point => viewMenu.openAt(point.position.x, point.position.y)
+            }
+
+            EditMenu {
+                id: viewMenu
+
+                target: viewText
+            }
 
             // a hand over a link
             property bool overLink: false
