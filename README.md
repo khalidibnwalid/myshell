@@ -44,7 +44,7 @@ These optional packages enable additional hardware readings on the System Info p
 
 ### Optional launcher tools
 
-- `python` — installs the desktop entries of the apps from their `app.json`, and runs the launcher sources for recent files, VS Code projects and browser history (standard library only).
+- `python` — installs the desktop entries of the apps from their `app.json`, and runs the launcher sources for recent files, editor projects, Obsidian notes and browser history (standard library only).
 - `ffmpeg` (with `ffprobe`) — the Audio player reads tags and makes covers with it. `go` builds the small helper that lets it appear as an MPRIS player, and the pixel engine of Paint.
 - `mpv` — the Audio player plays sound with it (without a window).
 - `ffmpegthumbnailer` — makes album covers and video frames for file previews in the launcher.
@@ -225,7 +225,7 @@ Settings → Hyprland lists every option of the installed Hyprland, with its des
 
 ### Launcher
 
-Settings → Launcher chooses where results come from (apps, Settings, files, web) and in which order (drag to sort). Settings is an app in the launcher, and its pages and Hyprland options are results. Apps that offer results through the GNOME search-provider interface are asked, and recent files, VS Code projects and browser history are built-in sources; any command can be added as a source (it gets the typed words as `$1` and prints `title`, a tab, `detail`, a tab, `what to open`). File names are looked up as you type (no index): choose the folders to look in or leave out, hidden files and the depth under Files and folders. Type `>` and a command to run it in Alacritty: it runs in your own shell (`$SHELL`, so fish syntax works), and the terminal stays open on that shell afterwards; `>` alone opens Alacritty. A colour code (`#ff8800`, `rgb(255, 136, 0)`, `hsl(32, 100%, 50%)`) shows the colour and the same colour written as hex, RGB, HSL and `Qt.rgba`; Enter copies the one picked. On a file or folder, `Ctrl + Enter` shows it in its folder in the file manager (selected, through `org.freedesktop.FileManager1`), and the hint on the right says so.
+Settings → Launcher chooses where results come from (apps, Settings, files, web) and in which order (drag to sort). Settings is an app in the launcher, and its pages and Hyprland options are results. Apps that offer results through the GNOME search-provider interface are asked, and recent files, VS Code projects, browser history, and (when the app is found) Antigravity, Cursor and Windsurf projects and Obsidian notes are built-in sources; "Turn on new histories" decides whether one found later starts on (`search.enableNewHistory`); any command can be added as a source (it gets the typed words as `$1` and prints `title`, a tab, `detail`, a tab, `what to open`). File names are looked up as you type (no index): choose the folders to look in or leave out, hidden files and the depth under Files and folders. Type `>` and a command to run it in Alacritty: it runs in your own shell (`$SHELL`, so fish syntax works), and the terminal stays open on that shell afterwards; `>` alone opens Alacritty. A colour code (`#ff8800`, `rgb(255, 136, 0)`, `hsl(32, 100%, 50%)`) shows the colour and the same colour written as hex, RGB, HSL and `Qt.rgba`; Enter copies the one picked. On a file or folder, `Ctrl + Enter` shows it in its folder in the file manager (selected, through `org.freedesktop.FileManager1`), and the hint on the right says so.
 
 ### Notifications, dock and the overview
 

@@ -116,6 +116,7 @@ SettingsPage {
         newUrl.clear();
     }
 
+    Component.onCompleted: SearchProviders.discover()
     onInnerChanged: swap()
     title: inner === "files" ? "Files and folders" : "Launcher"
     subtitle: inner === "files" ? "Where the launcher looks for files, and what it leaves out" : "Apps, files and web search from one box"
@@ -232,6 +233,17 @@ SettingsPage {
             icon: "info"
             title: "On for every app that offers them"
             description: "Apps like Files, Calculator and Firefox answer the launcher through a standard D-Bus search interface, the same one GNOME uses. Asking an app that is not running may start it in the background; switch off the ones you don't want."
+        }
+
+        SettingRow {
+            icon: "manage_search"
+            title: "Turn on new histories"
+            description: "When another app's history is found, such as an editor's projects, use it right away. Your switches below stay as they are."
+
+            ToggleSwitch {
+                checked: SearchProviders.enableNewHistory
+                onToggled: on => SearchProviders.setEnableNewHistory(on)
+            }
         }
 
         Repeater {

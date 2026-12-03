@@ -420,6 +420,8 @@ Singleton {
                 // apps that offer results (search providers), by id: false = switched off
                 "providers": {
                 },
+                // whether a history source with no choice above (a newly found app) is used
+                "enableNewHistory": true,
                 // how files are looked up: { roots, ignore, hidden, depth, limit }; missing = the defaults
                 "files": {
                 },

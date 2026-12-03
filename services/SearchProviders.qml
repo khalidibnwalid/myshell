@@ -16,7 +16,9 @@ Singleton {
     property var providers: []
     // Sources that run a script which prints rows, one per line: title TAB detail TAB target.
     // `open` is how a picked target is opened: "xdg-open", "browser", or a program name.
-    readonly property var builtinSources: [
+    // The built-in ones are histories of other apps (and of your files). One with `detect` is
+    // listed only when that program and its history are found on this computer.
+    readonly property var knownSources: [
         {
             "id": "cmd:recent-files",
             "name": "Recent files",
@@ -36,6 +38,61 @@ Singleton {
             "open": "code"
         },
         {
+            "id": "cmd:antigravity",
+            "name": "Antigravity projects",
+            "description": "Folders and workspaces you opened in Antigravity",
+            "icon": "code",
+            "app": "antigravity-ide",
+            "detect": {
+                "program": "antigravity-ide",
+                "file": "Antigravity IDE/User/globalStorage/state.vscdb"
+            },
+            "script": Quickshell.shellDir + "/scripts/search/vscode-recent.py",
+            "args": ["--app", "Antigravity IDE"],
+            "open": "antigravity-ide"
+        },
+        {
+            "id": "cmd:cursor",
+            "name": "Cursor projects",
+            "description": "Folders and workspaces you opened in Cursor",
+            "icon": "code",
+            "app": "cursor",
+            "detect": {
+                "program": "cursor",
+                "file": "Cursor/User/globalStorage/state.vscdb"
+            },
+            "script": Quickshell.shellDir + "/scripts/search/vscode-recent.py",
+            "args": ["--app", "Cursor"],
+            "open": "cursor"
+        },
+        {
+            "id": "cmd:windsurf",
+            "name": "Windsurf projects",
+            "description": "Folders and workspaces you opened in Windsurf",
+            "icon": "code",
+            "app": "windsurf",
+            "detect": {
+                "program": "windsurf",
+                "file": "Windsurf/User/globalStorage/state.vscdb"
+            },
+            "script": Quickshell.shellDir + "/scripts/search/vscode-recent.py",
+            "args": ["--app", "Windsurf"],
+            "open": "windsurf"
+        },
+        {
+            "id": "cmd:obsidian",
+            "name": "Obsidian notes",
+            "description": "Notes you opened lately in Obsidian, and your vaults",
+            "icon": "note_stack",
+            "app": "obsidian",
+            "detect": {
+                "program": "obsidian",
+                "file": "obsidian/obsidian.json"
+            },
+            "script": Quickshell.shellDir + "/scripts/search/obsidian-recent.py",
+            "open": "xdg-open"
+        },
+        {
             "id": "cmd:browser-history",
             "name": "Browser history",
             "description": "Pages you visited, from the history of a Chromium based browser",
@@ -44,6 +101,11 @@ Singleton {
             "open": "browser"
         }
     ]
+    // ids of the detected sources that are on this computer
+    property var detected: []
+    readonly property var builtinSources: knownSources.filter(c => !c.detect || detected.indexOf(c.id) >= 0)
+    // whether a history source nobody has switched on or off yet is used
+    readonly property bool enableNewHistory: Config.search?.enableNewHistory ?? true
     // sources added in Settings: { id, name, command, open }; the query is $1 in the command
     readonly property var customSources: (Config.search?.commandSources ?? []).map(c => ({
                 "id": "cmd:custom:" + c.name,
@@ -67,9 +129,22 @@ Singleton {
 
     signal changed
 
-    // on unless switched off, like in GNOME: an app that offers results is asked
+    // What you chose for it; otherwise a history follows the setting for new ones, and
+    // the rest are on, like in GNOME: an app that offers results is asked
     function isEnabled(id) {
-        return (Config.search?.providers ?? ({}))[id] !== false;
+        const chosen = (Config.search?.providers ?? ({}))[id];
+        if (chosen !== undefined)
+            return chosen !== false;
+        return knownSources.some(c => c.id === id) ? enableNewHistory : true;
+    }
+
+    // changing it only affects histories found later: what is on now is written down first
+    function setEnableNewHistory(on) {
+        const next = Object.assign({}, Config.search?.providers ?? ({}));
+        for (const c of builtinSources)
+            next[c.id] = isEnabled(c.id);
+        Config.setIn("search", "providers", next);
+        Config.setIn("search", "enableNewHistory", on);
     }
 
     function setEnabled(id, on) {
@@ -82,6 +157,7 @@ Singleton {
 
     function discover() {
         listProc.running = true;
+        detectProc.running = true;
     }
 
     // asks every switched-on app; the answers arrive one by one into results
@@ -117,7 +193,7 @@ Singleton {
         const proc = sourceProc.createObject(root, {
             "source": source,
             "my": my,
-            "command": source.script ? [source.script, root.lastQuery] : ["sh", "-c", source.command, "sh", root.lastQuery]
+            "command": source.script ? [source.script].concat(source.args || [], [root.lastQuery]) : ["sh", "-c", source.command, "sh", root.lastQuery]
         });
         proc.running = true;
     }
@@ -314,6 +390,17 @@ Singleton {
                     proc.destroy();
                 }
             }
+        }
+    }
+
+    // which of the sources with `detect` are here: the program and its history file
+    Process {
+        id: detectProc
+
+        command: ["sh", "-c", "cfg=\"${XDG_CONFIG_HOME:-$HOME/.config}\"; while [ $# -ge 3 ]; do command -v \"$2\" >/dev/null && [ -e \"$cfg/$3\" ] && echo \"$1\"; shift 3; done", "sh"].concat(...root.knownSources.filter(c => c.detect).map(c => [c.id, c.detect.program, c.detect.file]))
+
+        stdout: StdioCollector {
+            onStreamFinished: root.detected = text.split("\n").filter(l => l !== "")
         }
     }
 

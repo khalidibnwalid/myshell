@@ -84,6 +84,10 @@
           "type": "string",
           "description": "Window class to focus after opening a search (empty to skip)"
         },
+        "enableNewHistory": {
+          "type": "boolean",
+          "description": "Use a newly found app history (editor projects, notes) in the launcher right away"
+        },
         "privateFlag": {
           "type": "string",
           "description": "Flag that opens a private window, used by !!bang"
