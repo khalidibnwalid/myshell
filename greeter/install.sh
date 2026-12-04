@@ -98,6 +98,16 @@ grep -q __USER__ "$N/shell.qml" && { echo "The user name was not filled in; keep
 install -d -o greeter -g greeter /var/cache/quickshell-greeter
 rm -f /etc/greetd/hyprland-greeter.conf
 install -m644 hyprland-greeter.lua /etc/greetd/hyprland-greeter.lua
+# the greeter at the same scale as your desktop (Hyprland's "auto" picks a larger one on dense screens);
+# read from your running session, so a monitor that is not plugged in now keeps "auto"
+scales=$(runuser -u "$U" -- env XDG_RUNTIME_DIR="/run/user/$(id -u "$U")" hyprctl -i 0 monitors -j 2>/dev/null |
+    jq -r '.[] | select(.name | test("^[A-Za-z0-9-]+$")) | "hl.monitor({ output = \"\(.name)\", mode = \"preferred\", position = \"auto\", scale = \(.scale) })"' 2>/dev/null) || scales=""
+if [ -n "$scales" ]; then
+    printf '\n-- your desktop scales, written by install.sh\n%s\n' "$scales" >> /etc/greetd/hyprland-greeter.lua
+    echo "Greeter scale copied from your session."
+else
+    echo "Could not read your monitor scale (run this from your desktop session); the greeter keeps \"auto\"."
+fi
 cat > /etc/greetd/config.toml <<EOT
 [terminal]
 vt = 1
