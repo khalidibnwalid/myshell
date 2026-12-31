@@ -46,7 +46,7 @@ These optional packages enable additional hardware readings on the System Info p
 
 - `python` — installs the desktop entries of the apps from their `app.json`, and runs the launcher sources for recent files, editor projects, Obsidian notes and browser history (standard library only).
 - `ffmpeg` (with `ffprobe`) — the Audio player reads tags and makes covers with it. `go` builds the small helper that lets it appear as an MPRIS player.
-- `mpv` — the Audio player plays sound with it (without a window).
+- `mpv` — the Audio player plays sound with it (without a window), and prayer times the adhan you choose.
 - `ffmpegthumbnailer` — makes album covers and video frames for file previews in the launcher.
 - `systemd` — `busctl` asks apps that offer their own results (GNOME search providers, installed by apps such as Files, Calculator and Firefox).
 - `gtk3` — `gtk-update-icon-cache` refreshes the icon cache so the Settings window's gear icon shows, and `gtk-launch` opens files dropped on a dock icon.
@@ -222,6 +222,10 @@ The workspace overview (`Super + A`) shows each workspace's shape from Settings 
 Drop files from a file manager on a workspace in the bar to open them there: the workspace is shown and each file opens with its default app.
 
 While something waits to print, a card between the notifications and Quick Settings lists the documents (the one printing, the ones waiting) with a button to cancel each, or all. Share the Wi-Fi you are on as a QR code a phone camera can join with: the QR button in Quick Settings → Wi-Fi (or Share network in the network's menu), or Share in Settings → Network. It needs `qrencode`; the password shows on request and can be copied. A network that signs in with an account (WPA Enterprise) cannot be shared this way.
+
+### Prayer times
+
+Off by default: Settings → Prayer times. The bar then shows the next prayer (hover it for the whole day), and a notification comes at each one, some minutes before too if you like. The times are worked out on the computer, nothing is asked online: from the city of your time zone, another city, or your coordinates, by the method that is usual in the country (Jordan's Ministry of Awqaf, Umm al-Qura, Egypt, ...). Each prayer can be moved by some minutes to match your mosque. A sound file of your own can play as the adhan (needs `mpv`); closing the notification stops it.
 
 ### Startup and default apps
 

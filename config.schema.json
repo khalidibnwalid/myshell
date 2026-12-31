@@ -221,6 +221,50 @@
         }
       }
     },
+    "prayer": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Show the next prayer in the bar and tell when it is time"
+        },
+        "city": {
+          "type": "string",
+          "description": "Time zone name of the city (Asia/Amman); empty = the time zone of the system"
+        },
+        "coordinates": {
+          "type": "string",
+          "description": "\"latitude, longitude\", used instead of the city"
+        },
+        "method": {
+          "type": "string",
+          "enum": ["auto", "jordan", "mwl", "egypt", "makkah", "gulf", "kuwait", "qatar", "turkey", "karachi", "singapore", "isna", "france", "tehran"],
+          "description": "How Fajr and Isha are worked out; auto = the usual one of the country"
+        },
+        "asr": {
+          "type": "string",
+          "enum": ["standard", "hanafi"]
+        },
+        "adjust": {
+          "type": "string",
+          "description": "Minutes added to Fajr, Dhuhr, Asr, Maghrib and Isha, separated by |"
+        },
+        "notify": {
+          "type": "boolean",
+          "description": "A notification at each prayer"
+        },
+        "remindMinutes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 60,
+          "description": "Also this many minutes before; 0 = no"
+        },
+        "sound": {
+          "type": "string",
+          "description": "Sound file played at each prayer (needs mpv)"
+        }
+      }
+    },
     "fileChooser": {
       "type": "object",
       "properties": {

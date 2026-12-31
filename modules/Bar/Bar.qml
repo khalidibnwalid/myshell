@@ -181,6 +181,11 @@ Scope {
                     Layout.alignment: Qt.AlignCenter
                 }
 
+                BarPrayer {
+                    Layout.alignment: Qt.AlignCenter
+                    barWindow: panelWindow
+                }
+
                 BarTimer {
                     Layout.alignment: Qt.AlignCenter
                 }

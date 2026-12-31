@@ -187,6 +187,14 @@ ApplicationWindow {
             "component": dateTimePage
         },
         {
+            "key": "prayer",
+            "name": "Prayer times",
+            "icon": "mosque",
+            "group": "System",
+            "keywords": "prayer salah salat adhan azan fajr dhuhr asr maghrib isha mosque islam muslim",
+            "component": prayerPage
+        },
+        {
             "key": "startup",
             "name": "Startup apps",
             "icon": "rocket_launch",
@@ -578,6 +586,13 @@ ApplicationWindow {
         id: dateTimePage
 
         DateTimePage {
+        }
+    }
+
+    Component {
+        id: prayerPage
+
+        PrayerPage {
         }
     }
 

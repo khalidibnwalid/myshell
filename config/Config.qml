@@ -21,6 +21,7 @@ Singleton {
     readonly property alias fileChooser: jsonAdapter.fileChooser
     readonly property alias bar: jsonAdapter.bar
     readonly property alias notifications: jsonAdapter.notifications
+    readonly property alias prayer: jsonAdapter.prayer
     readonly property alias display: jsonAdapter.display
     readonly property alias autocomplete: jsonAdapter.autocomplete
     readonly property alias monitors: jsonAdapter.monitors
@@ -77,7 +78,7 @@ Singleton {
 
     // --- config.json is the hand-written base; what the Settings window changes
     // is stored as a difference in config.overrides.json (git-ignored, generated) ---
-    readonly property var objectSections: ["appearance", "layout", "capture", "dock", "autocomplete", "display", "bar", "notifications", "idle", "polkit", "assistant", "fileChooser", "widgets"]
+    readonly property var objectSections: ["appearance", "layout", "capture", "dock", "autocomplete", "display", "bar", "notifications", "idle", "polkit", "assistant", "fileChooser", "widgets", "prayer"]
     readonly property var plainSections: ["keyboard", "hyprland", "search", "clipboard", "apps"]
     readonly property var wholeValues: ["monitors", "screenDim", "recentColors", "widgetItems"]
     property var baseData: ({})
@@ -381,6 +382,28 @@ Singleton {
                 // name, size, time or type; newest/biggest/Z-A first when reversed
                 property string sortBy: "name"
                 property bool sortReversed: false
+            }
+
+            // prayer times in the bar and as notifications (services/PrayerTimes.qml)
+            property JsonObject prayer
+
+            prayer: JsonObject {
+                property bool enabled: false
+                // a time zone name ("Asia/Amman") for the city; empty = the one of the system
+                property string city: ""
+                // "latitude, longitude", used instead of the city
+                property string coordinates: ""
+                // id in PrayerTimes.methods; "auto" = the usual one of the country
+                property string method: "auto"
+                // "standard" (Shafi'i, Maliki, Hanbali) or "hanafi"
+                property string asr: "standard"
+                // minutes added to Fajr, Dhuhr, Asr, Maghrib and Isha, separated by "|"
+                property string adjust: ""
+                property bool notify: true
+                // also this many minutes before; 0 = no
+                property int remindMinutes: 0
+                // a sound file played at each prayer
+                property string sound: ""
             }
 
             // widgets on the desktop (modules/Widgets): clock, audio waves, calendar
