@@ -19,7 +19,7 @@ Singleton {
             "brightnessctl": "screen brightness",
             "swaybg": "wallpaper",
             "cliphist": "clipboard history",
-            "wl-copy": "clipboard, screenshots and copying images in Paint",
+            "wl-copy": "clipboard and screenshots",
             "wtype": "paste from the clipboard menu",
             "grim": "screenshots",
             "slurp": "area selection",
@@ -43,7 +43,7 @@ Singleton {
             "ffprobe": "tags and covers in the Audio player",
             "ffmpeg": "covers in the Audio player",
             "mpv": "playing sound in the Audio player",
-            "go": "building the small helpers: the MPRIS side of the Audio player, the pixel engine of Paint and the keyrings on the Passwords & keys page",
+            "go": "building the small helpers: the MPRIS side of the Audio player and the keyrings on the Passwords & keys page",
             "gnome-keyring-daemon": "keyrings and saved passwords on the Passwords & keys page",
             "ssh-keygen": "SSH keys on the Passwords & keys page",
             "gpg": "GPG keys on the Passwords & keys page",
@@ -82,14 +82,6 @@ Singleton {
             "needs": ["go"],
             "name": "Sound waves",
             "on": Config.bar.waves || (Config.widgets.enabled && (Config.widgetItems || []).some(w => w.type === "waves"))
-        },
-        {
-            "id": "paint-engine",
-            "sub": "paint",
-            "bin": "paint-engine",
-            "needs": ["go"],
-            "name": "Pixel engine of Paint",
-            "on": Apps.isEnabled("paint")
         },
         {
             "id": "keyring",
@@ -132,7 +124,7 @@ Singleton {
     property var hypr: ({})
     property var hyprErrors: []
 
-    // app ids (and "settings", "notepad") whose desktop entry or icon is missing or points nowhere
+    // app ids (and "settings") whose desktop entry or icon is missing or points nowhere
     property var brokenEntries: []
 
     // { notifyPid, notifyComm, portal, fcPid, fcCmd, portalFile, portalConf, confOurs, confPrefers, gtk, agents }
@@ -309,8 +301,6 @@ Singleton {
         const names = brokenEntries.map(id => {
             if (id === "settings")
                 return "Settings";
-            if (id === "notepad")
-                return "Notepad";
             return Apps.manifest(id)?.name ?? id;
         });
         return [
@@ -607,7 +597,6 @@ check() {
     case $w in /*) [ -e "$w" ] || echo "$1" ;; esac
 }
 check settings "$a/dev.noctalia.noctalia-qs.desktop"
-[ -f "$dir/apps/Notepad/notepad.svg" ] && check notepad "$a/quickshell-notepad.desktop"
 for id; do check "$id" "$a/quickshell-$id.desktop"; done
 exit 0', "sh", root.dataDir, Quickshell.shellDir].concat(Apps.enabled.map(m => m.id))
 

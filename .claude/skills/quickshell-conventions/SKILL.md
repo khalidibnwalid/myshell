@@ -30,7 +30,7 @@ description: How code in this Quickshell config is structured and what to avoid.
 - Gate it behind `<section>.enabled`, loaded by an always-present scope that reacts to the value (`onActiveChanged`), not by `Component.onDestruction`.
 
 ## Desktop entries
-- `Exec=` has its path **unquoted** unless it contains a space or a special character. `xdg-open` (generic DE) looks the first word up with its quotes still on; a quoted path is "not found" and it falls back to `$BROWSER` (picking an audio file in the launcher opened Firefox). `scripts/install-apps.py` (`exec_word`) and `scripts/install-app-icons.sh` (Notepad) do it. `install-apps.py` also removes entries of apps that no longer exist (an entry whose launcher file is missing), never ones another script made (Notepad has no `app.json`).
+- `Exec=` has its path **unquoted** unless it contains a space or a special character. `xdg-open` (generic DE) looks the first word up with its quotes still on; a quoted path is "not found" and it falls back to `$BROWSER` (picking an audio file in the launcher opened Firefox). `scripts/install-apps.py` (`exec_word`) does it. `install-apps.py` also removes entries of apps that no longer exist (an entry whose launcher file is missing).
 - Test an entry with `xdg-open <file>` (not only `xdg-mime query default`) and `sh -x /usr/bin/xdg-open` to see where it falls through.
 
 ## Config

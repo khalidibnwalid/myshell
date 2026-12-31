@@ -38,7 +38,6 @@ A fresh list: none of these repeat the first 100 ideas or what the shell already
 
 25. [ ] `!` prefixes listed with their icons when you type `!` alone.
 26. [ ] Run a launcher result as administrator (pkexec) with Shift + Enter.
-27. [ ] `#` to search inside Notepad notes.
 28. [ ] `$` to search Audio's library and play a track.
 29. [ ] Spell check: "did you mean" when nothing matches.
 30. [ ] Show a result's keyboard shortcut if it has one.
@@ -139,14 +138,14 @@ A fresh list: none of these repeat the first 100 ideas or what the shell already
 
 ## New app ideas
 
-Small apps of the shell's own, built like Notepad and Timer (a folder under `apps/`, an `app.json`, light when closed).
+Small apps of the shell's own, built like Timer (a folder under `apps/`, an `app.json`, light when closed).
 
 1. [ ] **Calculator**: a real calculator window with history, units and a programmer mode.
 2. [ ] **Calendar**: month and week views, local and `.ics` / Google calendars, reminders through notifications.
 3. [ ] **Weather**: forecast for chosen places (Open-Meteo), hourly graph, rain alerts.
 4. [ ] **Todo**: lists with due dates, reminders, and a bar badge for today's tasks.
 5. [ ] **Pomodoro / Focus**: work and break cycles that turn on Do Not Disturb, with daily stats.
-6. [ ] **Image viewer**: fast viewer for folders, zoom, rotate, open in Paint or the screenshot editor.
+6. [ ] **Image viewer**: fast viewer for folders, zoom, rotate, open in the screenshot editor.
 7. [ ] **Video player**: a small mpv front end like Audio, with subtitles and resume.
 8. [ ] **File manager**: a light two-pane manager using the shell's file dialog parts.
 9. [ ] **Archive manager**: open, extract and create zip / tar / 7z.
@@ -178,6 +177,6 @@ Small apps of the shell's own, built like Notepad and Timer (a folder under `app
 35. [ ] **Window rules editor**: pick a window, choose float / size / workspace, write the rule.
 36. [ ] **Phone link**: KDE Connect front end for files, SMS and notifications.
 37. [ ] **Stopwatch board / world clocks**: big clocks for several cities side by side.
-38. [ ] **Whiteboard**: a quick sketch canvas for diagrams, sharing Paint's engine.
+38. [ ] **Whiteboard**: a quick sketch canvas for diagrams.
 39. [ ] **Snippet runner**: saved shell commands with names, run in Alacritty or quietly.
 40. [ ] **Game launcher**: Steam, Lutris and Heroic games in one grid, with a gaming mode toggle.

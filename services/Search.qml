@@ -509,7 +509,7 @@ Singleton {
         }).filter(item => item.totalScore > 0).sort((a, b) => b.totalScore - a.totalScore).slice(0, 5);
         if (!source("apps"))
             appResults = [];
-        // Settings and Notepad are apps of our own: found as "settings", "preferences", "notes"…
+        // Settings is an app of our own: found as "settings", "preferences"…
         const own = [];
         if (query.length >= 2 && source("settings") && ["settings", "preferences", "options", "configuration"].some(w => w.startsWith(query)))
             own.push({
@@ -522,17 +522,6 @@ Singleton {
                 "icon": "settings",
                 "type": "app",
                 "execute": () => WindowManager.openSettings("")
-            });
-        if (query.length >= 2 && source("apps") && ["notepad", "notes", "note", "memo", "text editor"].some(w => w.startsWith(query)))
-            own.push({
-                "id": "quickshell-notepad",
-                "name": "Notepad",
-                "description": "Quick notes, saved as you type",
-                "image": Quickshell.shellDir + "/apps/Notepad/notepad.svg",
-                "symbol": "edit_note",
-                "icon": "edit_note",
-                "type": "app",
-                "execute": () => WindowManager.openNotepad()
             });
         // the apps with an app.json: found by the words in their manifest
         for (const app of Apps.enabled) {

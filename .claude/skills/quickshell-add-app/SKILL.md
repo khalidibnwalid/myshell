@@ -1,27 +1,27 @@
 ---
 name: quickshell-add-app
-description: Step by step recipe for adding a small app of its own to this Quickshell config (like Notepad): a folder under apps/ with the window, its service, icon, app.json manifest (launcher, dock, desktop entry and switching off come from it), IPC and shortcut, window rule and README. Use when the user asks for a new app, tool window or utility built into the shell.
+description: Step by step recipe for adding a small app of its own to this Quickshell config (like Timer): a folder under apps/ with the window, its service, icon, app.json manifest (launcher, dock, desktop entry and switching off come from it), IPC and shortcut, window rule and README. Use when the user asks for a new app, tool window or utility built into the shell.
 ---
 
-# Adding an app (Notepad is the model)
+# Adding an app (Timer is the model)
 
 **Apps live in `apps/<App>/`, not in `modules/` or `services/`.** Those folders are for the shell itself (bar, panels, system services). One app = one folder holding everything of its own:
 
 ```
-apps/Notepad/Notepad.qml   the window
-apps/Notepad/Notes.qml     its service (singleton, found by bare name: same folder)
-apps/Notepad/notepad.svg   its icon
-apps/Notepad/open.sh       what the desktop entry runs
+apps/Timer/TimerApp.qml   the window
+apps/Timer/Timers.qml     its service (singleton, found by bare name: same folder)
+apps/Timer/timer.svg      its icon
+apps/Timer/app.json       its manifest
 ```
 
 Shared things stay where they are: `components/`, `config/`, and `services/WindowManager.qml` (the `<app>Visible` flag). Inside `apps/<App>/` the imports are the same as in `modules/<Area>/` (`../../components`, `../../config`, `../../services/`). `shell.qml` imports `"apps/<App>"`. The install script and the launcher result point at `apps/<App>/<app>.svg`.
 
-1. **Name things apart.** The window type and the service singleton must not share a name. Window `Notepad`, service `Notes`.
+1. **Name things apart.** The window type and the service singleton must not share a name. Window `TimerApp`, service `Timers`.
 2. **Service** (`apps/<App>/<Thing>.qml`, singleton): holds the data and every change to it. Store under `$XDG_DATA_HOME/quickshell/<app>/` (small JSON file), not in the config folder.
    - Load with `Process` (`mkdir -p` then `cat`) and write with `FileView { preload: false; atomicWrites: true }`.
    - **Never write before the load finished** (`if (!loaded) return` in `save()`), and queue an action asked for before that (`createPending`, `openPending`). Otherwise a fast IPC call overwrites the saved data.
    - A file that fails to parse is copied to `<file>.corrupt`, never written over.
-   - Edits in place (`obj.text = ...`) do not change a `property var`: call `xChanged()` and make bindings that read the object depend on the list (`Notes.notes;` as the first statement of the binding), or they stay stale.
+   - Edits in place (`obj.text = ...`) do not change a `property var`: call `xChanged()` and make bindings that read the object depend on the list (`Timers.timers;` as the first statement of the binding), or they stay stale.
    - Save typing with a restart `Timer` (about 600 ms), other actions at once.
    - **Files the user opens or saves**: the item remembers its `path`. Read with `Process` (`head -c` limit, path as an argument, never inside the shell string). Write by **stdin** (`stdinEnabled: true`, `onStarted: { write(text); stdinEnabled = false; }`), because a long text does not fit in one argument. Report with a short `status` that a `Timer` clears. File pickers are `QtQuick.Dialogs` `FileDialog` (open, and `FileDialog.SaveFile`); Ctrl+S saves to the remembered path or asks, Ctrl+Shift+S always asks, Ctrl+O opens.
 3. **Window**: an `ApplicationWindow` whose visibility is `Apps.isOpen("<app>")` (see step 4), `onClosing` closes it, same `color:` expression as `Settings.qml` (`Config.appearance.settingsOpacity`), `title: "<App>"`.
@@ -32,7 +32,7 @@ Shared things stay where they are: `components/`, `config/`, and `services/Windo
    - **A note created with content** (opened from a file) must be built with that content (`create(text, path)`), not filled in afterwards: the editor loads when the note is selected and never notices later in-place changes (it also reloads on `notesChanged()` while unfocused).
    - A list the user can reorder: keep the order in the stored array itself (new items prepended), show rows by slot in a `Flickable` (`y: slot * (rowHeight + gap)`, `interactive: !dragging`) and drag them with a `DragHandler { target: null; xAxis.enabled: false }` on the row, which keeps the row's own click working. While dragging only a `list.order` array changes; save it once when the drag ends. Switch dragging off while a search filters the list. `components/SortableList` is for plain rows without click, selection or an `x`.
    - A list row that can be removed shows an `x` (`IconButton` over the row, `visible: row.hovered || x.hovered`, `trailingSpace` so the title keeps clear of it).
-- **Keep the window file small** (see `apps/Audio/` and `apps/Notepad/`): the window (`<App>.qml`) holds the state, the computed lists, the functions and the wiring only. Each region of the screen is a file in `views/` (`Sidebar`, `TopBar`, `PlayerBar`, a list, a pane…) that takes what it shows as properties and reports what the user did as signals (`onSelected`, `onPlayRequested`): a view never reaches into the window by id. Small reusable pieces go in `components/`. The IPC target is `<App>Ipc.qml` and the in-window shortcuts are `<App>Keys.qml`, each an `Item` with a `window` property (an `IpcHandler` must not hold a `var` property: IPC rejects it, so the handler sits inside the `Item`). A view that has to be focused or cleared from the window exposes a function for it (`focusSearch()`). A view's root `Layout.*` properties travel with it, so the window only adds what is specific to its place.
+- **Keep the window file small** (see `apps/Audio/`): the window (`<App>.qml`) holds the state, the computed lists, the functions and the wiring only. Each region of the screen is a file in `views/` (`Sidebar`, `TopBar`, `PlayerBar`, a list, a pane…) that takes what it shows as properties and reports what the user did as signals (`onSelected`, `onPlayRequested`): a view never reaches into the window by id. Small reusable pieces go in `components/`. The IPC target is `<App>Ipc.qml` and the in-window shortcuts are `<App>Keys.qml`, each an `Item` with a `window` property (an `IpcHandler` must not hold a `var` property: IPC rejects it, so the handler sits inside the `Item`). A view that has to be focused or cleared from the window exposes a function for it (`focusSearch()`). A view's root `Layout.*` properties travel with it, so the window only adds what is specific to its place.
 4. **Manifest and loading** (`apps/<App>/app.json`, read by `services/Apps.qml`): `id`, `name`, `description`, `mode` (`inline`), `entry` (the window file), `icon` (the svg), `symbol` (Material fallback), `window` (`title`, `width`, `height`), `ipc` (the IPC target), `keywords` (the launcher finds the app by words that start with the typed text), `categories`, `desktopKeywords`, and `mime` + `open` (`open.sh`) when it opens files. Add one `import "apps/<App>"` line to `shell.qml`: Quickshell only lets the files of a folder see each other (siblings, singletons) when something imports the folder statically. Nothing else names the app: the loader in `shell.qml`, the launcher (`Search.qml`), the dock (`DockApps.windowId`), the icon and the desktop entry (`scripts/install-apps.py`) are all driven by the manifest. A service is created lazily, so call `refresh()` from the window when it opens.
    - **Window state** is `Apps`, not `WindowManager`: `visible: Apps.isOpen("<app>")`, `onClosing: Apps.close("<app>")`, `Apps.open/close/toggle("<app>")` everywhere else (also from other parts of the shell, such as a Quick Settings tile). An already open window is asked to come forward by `Apps.raiseRequested(id)`: `Connections { function onRaiseRequested(id) { if (id === "<app>") { root.raise(); root.requestActivate(); } } target: Apps }`.
    - **Switching off**: `Config.apps.disabled` lists the ids that are off. The loader does not load them and takes them away when they are switched off; give the window a `function shutdown()` that stops what runs without it (a timer that rings, a poll). Own processes and singletons are not stopped by unloading.

@@ -9,8 +9,6 @@ import "modules/Dock"
 import "modules/FileChooser"
 import "modules/Idle"
 import "apps/Audio"
-import "apps/Notepad"
-import "apps/Paint"
 import "apps/Processes"
 import "apps/Timer"
 import "modules/Notifications"
@@ -35,7 +33,7 @@ Scope {
         Services.Displays.applySaved();
         // reads the Hyprland options and keeps the window borders on the accent colour
         Services.HyprSettings.refresh();
-        // finds the apps (apps/*/app.json), then installs the icons and desktop entries of Settings, Notepad and them
+        // finds the apps (apps/*/app.json), then installs the icons and desktop entries of Settings and them
         Services.Apps.refresh();
         // the keyboard light's switch-off when idle
         Services.KeyboardLight.refresh();
@@ -69,9 +67,6 @@ Scope {
     }
 
     Clipboard {
-    }
-
-    Notepad {
     }
 
     // The other apps are loaded from their app.json (see services/Apps.qml). One that is switched off is
