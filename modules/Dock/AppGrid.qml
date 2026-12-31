@@ -11,8 +11,9 @@ import Quickshell.Io
 import Quickshell.Wayland
 
 // All apps: a panel above the dock with every installed app, opened by the last button of the dock.
-// Typing searches, the arrows move, Enter opens, Escape clears the search and then closes.
-// Drag an app onto the dock to pin it there. Right-click (or the Menu key) offers the app's own actions and pinning it to the dock.
+// The apps used last are on top, then folders, then the rest by name. Typing searches, the arrows move, Enter
+// opens, Escape goes back one step. Drag an app onto another one to make a folder, or onto the dock to pin it.
+// Right-click (or the Menu key) offers the app's own actions, pinning and uninstalling.
 Scope {
     id: root
 
@@ -56,16 +57,30 @@ Scope {
             readonly property bool open: root.open
             readonly property int columns: 7
             property string query: ""
-            // the app whose menu is open, and where
-            property var menuEntry: null
+            // the folder that is open, "" = all apps
+            property string openFolder: ""
+            readonly property bool inFolder: openFolder !== "" && !!Services.DockApps.folders[openFolder]
+            // the app or folder whose menu is open, and where
+            property string menuId: ""
             property point menuAt: Qt.point(0, 0)
+            // while an app is dragged: the tile it would be grouped with, or the way out of its folder
+            property string dropTarget: ""
+            property bool dropOut: false
 
-            // names that start with the search first, then names that hold every word of it, then descriptions
+            readonly property var installed: DesktopEntries.applications.values.filter(e => !e.noDisplay).sort((a, b) => a.name.localeCompare(b.name))
+            readonly property var recent: inFolder || query.trim() !== "" ? [] : Services.DockApps.recent.filter(id => installed.some(e => e.id === id)).slice(0, columns)
+
+            // ids of the apps and folders shown. A search looks in folders too: names that start with it first, then
+            // names that hold every word of it, then descriptions
             readonly property var entries: {
-                const all = DesktopEntries.applications.values.filter(e => !e.noDisplay).sort((a, b) => a.name.localeCompare(b.name));
+                if (inFolder)
+                    return Services.DockApps.folders[openFolder].apps;
                 const q = query.trim().toLowerCase();
-                if (q === "")
-                    return all;
+                if (q === "") {
+                    const folders = Services.DockApps.gridFolders;
+                    const inside = [].concat(...folders.map(f => Services.DockApps.folders[f]?.apps ?? []));
+                    return folders.concat(installed.filter(e => inside.indexOf(e.id) < 0).map(e => e.id));
+                }
                 const words = q.split(/\s+/);
                 const rank = e => {
                     const name = e.name.toLowerCase();
@@ -78,10 +93,10 @@ Scope {
                     return words.every(w => more.some(m => m.startsWith(w))) ? 2 : 3;
                 };
                 const found = [[], [], []];
-                for (const e of all) {
+                for (const e of installed) {
                     const r = rank(e);
                     if (r < 3)
-                        found[r].push(e);
+                        found[r].push(e.id);
                 }
                 return found[0].concat(found[1], found[2]);
             }
@@ -90,8 +105,18 @@ Scope {
                 Services.DockApps.closeGrid();
             }
 
-            function launch(entry) {
-                if (!entry || !open)
+            // opens an app or a folder
+            function launch(id) {
+                if (!id || !open)
+                    return;
+                if (Services.DockApps.isFolder(id)) {
+                    clearSearch();
+                    openFolder = id;
+                    grid.forceActiveFocus();
+                    return;
+                }
+                const entry = DesktopEntries.byId(id);
+                if (!entry)
                     return;
                 Services.DockApps.launchEntry(entry);
                 close();
@@ -103,24 +128,54 @@ Scope {
                 search.clear();
             }
 
-            function openMenu(entry, item, x, y) {
+            // back from a folder to all apps, on that folder
+            function leaveFolder() {
+                const from = openFolder;
+                openFolder = "";
+                Qt.callLater(() => {
+                    grid.currentIndex = Math.max(0, entries.indexOf(from));
+                    grid.forceActiveFocus();
+                });
+            }
+
+            function toTop() {
+                grid.currentIndex = grid.count > 0 ? 0 : -1;
+                grid.positionViewAtBeginning();
+            }
+
+            // the keyboard goes below the search box
+            function enterList() {
+                if (recent.length > 0)
+                    grid.headerItem.focusRow();
+                else
+                    grid.forceActiveFocus();
+            }
+
+            function openMenu(id, item, x, y) {
                 menuAt = item.mapToItem(null, x, y);
-                menuEntry = entry;
+                menuId = id;
                 menu.current = 0;
                 menu.forceActiveFocus();
             }
 
             function closeMenu() {
-                menuEntry = null;
+                menuId = "";
                 grid.forceActiveFocus();
             }
 
-            // Escape: a drag, the menu, then the search, then the panel
+            function cancelRemoval() {
+                Services.AppRemoval.cancel();
+                grid.forceActiveFocus();
+            }
+
+            // Escape: one step back at a time
             function escapeKey() {
                 if (Services.DockApps.gridDragId !== "")
                     Services.DockApps.gridDragId = "";
-                else if (menuEntry)
+                else if (menuId !== "")
                     closeMenu();
+                else if (inFolder)
+                    leaveFolder();
                 else if (query !== "") {
                     clearSearch();
                     search.focusInput();
@@ -128,6 +183,54 @@ Scope {
                     close();
             }
 
+            // --- dragging an app: onto another tile, out of its folder, or onto the dock ---
+            function dragStart(id) {
+                if (Services.DockApps.isFolder(id))
+                    return;
+                dropTarget = "";
+                dropOut = false;
+                Services.DockApps.gridDragId = id;
+            }
+
+            function dragTo(x, y) {
+                const id = Services.DockApps.gridDragId;
+                if (id === "")
+                    return;
+                Services.DockApps.gridDragX = x;
+                Services.DockApps.gridDragBottom = win.height - y;
+                const bar = folderBar.mapFromItem(null, x, y);
+                dropOut = inFolder && folderBar.contains(bar);
+                dropTarget = "";
+                const view = grid.mapFromItem(null, x, y);
+                if (inFolder || query !== "" || !grid.contains(view))
+                    return;
+                const at = grid.contentItem.mapFromItem(null, x, y);
+                const tile = grid.itemAt(at.x, at.y);
+                if (!tile || Math.abs(at.x - tile.x - tile.width / 2) > tile.width * 0.32)
+                    return;
+                if (Services.DockApps.canGroup(tile.modelData, id))
+                    dropTarget = tile.modelData;
+            }
+
+            function drop() {
+                const id = Services.DockApps.gridDragId;
+                if (id !== "" && dropTarget !== "")
+                    Services.DockApps.group(dropTarget, id, true);
+                else if (id !== "" && dropOut)
+                    Services.DockApps.takeOut(openFolder, id);
+                else
+                    Services.DockApps.dropFromGrid();
+                dragEnd();
+            }
+
+            function dragEnd() {
+                Services.DockApps.gridDragId = "";
+                dropTarget = "";
+                dropOut = false;
+            }
+
+            onQueryChanged: Qt.callLater(toTop)
+            onOpenFolderChanged: Qt.callLater(toTop)
             color: "transparent"
             exclusiveZone: 0
             WlrLayershell.layer: WlrLayer.Overlay
@@ -139,10 +242,12 @@ Scope {
                     leave.stop();
                     dialog.opacity = 1;
                     dialog.scale = 1;
+                    openFolder = "";
                     clearSearch();
                     search.focusInput();
                 } else {
-                    menuEntry = null;
+                    menuId = "";
+                    Services.AppRemoval.cancel();
                     dialog.opacity = 0;
                     dialog.scale = 0.96;
                     leave.restart();
@@ -187,7 +292,10 @@ Scope {
             TypeToSearch {
                 id: ahead
 
-                onTyped: text => search.append(text)
+                onTyped: text => {
+                    win.openFolder = "";
+                    search.append(text);
+                }
             }
 
             GlassDialog {
@@ -217,6 +325,7 @@ Scope {
                     id: search
 
                     Layout.fillWidth: true
+                    visible: !win.inFolder
                     implicitHeight: 44
                     icon: "search"
                     placeholder: "Search apps"
@@ -226,9 +335,53 @@ Scope {
                         if (win.query.trim() !== "")
                             win.launch(win.entries[0]);
                         else
-                            grid.forceActiveFocus();
+                            win.enterList();
                     }
-                    Keys.onDownPressed: grid.forceActiveFocus()
+                    Keys.onDownPressed: win.enterList()
+                }
+
+                // an open folder: the way back and its name. An app dropped here leaves the folder
+                Rectangle {
+                    id: folderBar
+
+                    Layout.fillWidth: true
+                    visible: win.inFolder
+                    implicitHeight: 44
+                    radius: 22
+                    color: win.dropOut ? Qt.alpha(Appearance.accentColor, 0.26) : "transparent"
+                    border.width: Services.DockApps.gridDragId !== "" ? 1.5 : 0
+                    border.color: win.dropOut ? Appearance.accentColor : Appearance.outlineColor
+
+                    StyledText {
+                        anchors.centerIn: parent
+                        visible: Services.DockApps.gridDragId !== ""
+                        text: "Drop here to take it out of the folder"
+                        font.pixelSize: 13
+                    }
+
+                    RowLayout {
+                        anchors.fill: parent
+                        visible: Services.DockApps.gridDragId === ""
+                        spacing: 8
+
+                        IconButton {
+                            icon: "arrow_back"
+                            size: 44
+                            Accessible.role: Accessible.Button
+                            Accessible.name: "All apps"
+                            onClicked: win.leaveFolder()
+                        }
+
+                        FieldInput {
+                            Layout.fillWidth: true
+                            implicitHeight: 44
+                            value: win.inFolder ? Services.DockApps.folderName(win.openFolder) : ""
+                            Accessible.name: "Folder name"
+                            onEdited: text => Services.DockApps.renameFolder(win.openFolder, text)
+                            onAccepted: grid.forceActiveFocus()
+                            Keys.onDownPressed: grid.forceActiveFocus()
+                        }
+                    }
                 }
 
                 Rectangle {
@@ -248,13 +401,12 @@ Scope {
                         cellWidth: Math.floor(width / win.columns)
                         cellHeight: 112
                         boundsBehavior: Flickable.StopAtBounds
-                        model: win.entries
-                        onModelChanged: {
-                            currentIndex = count > 0 ? 0 : -1;
-                            positionViewAtBeginning();
+                        // ids, so a tile stays in place while others change
+                        model: ScriptModel {
+                            values: win.entries
                         }
                         Accessible.role: Accessible.List
-                        Accessible.name: "Apps"
+                        Accessible.name: win.inFolder ? Services.DockApps.folderName(win.openFolder) : "Apps"
                         Keys.onShortcutOverride: event => nav.override(event)
                         Keys.onPressed: event => {
                             if (event.key === Qt.Key_Menu && currentItem) {
@@ -271,141 +423,115 @@ Scope {
                             view: grid
                             horizontal: true
                             onActivated: win.launch(win.entries[grid.currentIndex])
-                            onTopReached: search.focusInput()
+                            onTopReached: {
+                                if (win.recent.length > 0)
+                                    grid.headerItem.focusRow();
+                                else if (!win.inFolder)
+                                    search.focusInput();
+                            }
                         }
 
-                        delegate: Item {
-                            id: cell
-
-                            required property var modelData
-                            required property int index
-                            readonly property string image: Services.DockApps.iconFor(modelData, modelData.id)
-
-                            width: grid.cellWidth
-                            height: grid.cellHeight
-                            Accessible.role: Accessible.Button
-                            Accessible.name: modelData.name
-
-                            Rectangle {
-                                id: tile
-
-                                anchors.fill: parent
-                                anchors.margins: 3
-                                radius: 16
-                                // the first match is what Enter opens
-                                color: area.containsMouse || win.menuEntry === cell.modelData || (win.query !== "" && cell.index === 0) ? Appearance.surfaceHighColor : "transparent"
-
-                                Behavior on color {
-                                    ColorAnimation {
-                                        duration: Appearance.animFast
-                                        easing.type: Easing.BezierSpline
-                                        easing.bezierCurve: Appearance.easeFade
-                                    }
-                                }
-
-                                FocusRing {
-                                    gap: -1
-                                    visible: cell.GridView.isCurrentItem && grid.activeFocus
-                                }
+                        // the apps used last, in one row above the others
+                        header: Column {
+                            function focusRow() {
+                                grid.positionViewAtBeginning();
+                                recentRow.forceActiveFocus();
                             }
 
-                            // an app without an icon: a plain tile with its first letter
-                            Rectangle {
-                                anchors.fill: picture
-                                visible: cell.image === "" || picture.status === Image.Error
-                                radius: 14
-                                color: Appearance.surfaceHighColor
+                            width: grid.width
+                            visible: win.recent.length > 0
+                            height: visible ? implicitHeight : 0
 
-                                StyledText {
-                                    anchors.centerIn: parent
-                                    text: cell.modelData.name.charAt(0).toUpperCase()
-                                    font.pixelSize: 22
-                                    font.weight: Font.DemiBold
-                                }
+                            StyledText {
+                                leftPadding: 10
+                                topPadding: 4
+                                bottomPadding: 4
+                                text: "Recently used"
+                                color: Appearance.mutedColor
+                                font.pixelSize: 12
+                                font.weight: Font.DemiBold
                             }
 
-                            Image {
-                                id: picture
+                            ListView {
+                                id: recentRow
 
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                y: 13
-                                width: 52
-                                height: 52
-                                source: cell.image
-                                sourceSize: Qt.size(104, 104)
-                                fillMode: Image.PreserveAspectFit
-                                asynchronous: true
-                                scale: area.pressed ? 0.92 : 1
-                                opacity: Services.DockApps.gridDragId === cell.modelData.id ? 0.3 : 1
+                                width: parent.width
+                                height: grid.cellHeight
+                                orientation: ListView.Horizontal
+                                interactive: false
+                                activeFocusOnTab: true
+                                model: ScriptModel {
+                                    values: win.recent
+                                }
+                                Accessible.role: Accessible.List
+                                Accessible.name: "Recently used"
+                                Keys.onPressed: event => {
+                                    if (event.key === Qt.Key_Down)
+                                        grid.forceActiveFocus();
+                                    else if (event.key === Qt.Key_Up)
+                                        search.focusInput();
+                                    else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
+                                        win.launch(win.recent[currentIndex]);
+                                    else if (event.key === Qt.Key_Menu && currentItem)
+                                        win.openMenu(win.recent[currentIndex], currentItem, currentItem.width / 2, currentItem.height / 2);
+                                    else
+                                        return;
+                                    event.accepted = true;
+                                }
 
-                                Behavior on scale {
-                                    NumberAnimation {
-                                        duration: 150
-                                        easing.type: Easing.BezierSpline
-                                        easing.bezierCurve: Appearance.easeStandard
-                                    }
+                                delegate: AppTile {
+                                    required property string modelData
+                                    required property int index
+
+                                    width: grid.cellWidth
+                                    height: grid.cellHeight
+                                    appId: modelData
+                                    canDrag: true
+                                    current: ListView.isCurrentItem && recentRow.activeFocus
+                                    onClicked: win.launch(modelData)
+                                    onMenuRequested: (x, y) => win.openMenu(modelData, this, x, y)
+                                    onDragStarted: win.dragStart(modelData)
+                                    onDragMoved: (x, y) => win.dragTo(x, y)
+                                    onDropped: win.drop()
+                                    onDragCanceled: win.dragEnd()
                                 }
                             }
 
                             StyledText {
-                                x: 8
-                                y: 71
-                                width: parent.width - 16
-                                text: cell.modelData.name
-                                horizontalAlignment: Text.AlignHCenter
+                                leftPadding: 10
+                                topPadding: 8
+                                bottomPadding: 4
+                                text: "All apps"
+                                color: Appearance.mutedColor
                                 font.pixelSize: 12
-                                wrapMode: Text.Wrap
-                                maximumLineCount: 2
-                                elide: Text.ElideRight
+                                font.weight: Font.DemiBold
                             }
+                        }
 
-                            MouseArea {
-                                id: area
+                        delegate: AppTile {
+                            required property string modelData
+                            required property int index
 
-                                property point start
-                                // this press became a drag, so its release is not a click
-                                property bool dragged: false
-
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                acceptedButtons: Qt.LeftButton | Qt.RightButton
-                                cursorShape: dragged && pressed ? Qt.ClosedHandCursor : Qt.PointingHandCursor
-                                // a drag carries the app; the wheel scrolls
-                                preventStealing: true
-                                onPressed: mouse => {
-                                    start = Qt.point(mouse.x, mouse.y);
-                                    dragged = false;
-                                }
-                                onPositionChanged: mouse => {
-                                    if (!(pressedButtons & Qt.LeftButton) || !Config.dock.enabled)
-                                        return;
-                                    if (!dragged) {
-                                        if (Math.abs(mouse.x - start.x) < 10 && Math.abs(mouse.y - start.y) < 10)
-                                            return;
-                                        dragged = true;
-                                        ghost.source = cell.image;
-                                        ghost.letter = cell.modelData.name.charAt(0).toUpperCase();
-                                        Services.DockApps.gridDragId = cell.modelData.id;
-                                    }
-                                    const p = mapToItem(null, mouse.x, mouse.y);
-                                    Services.DockApps.gridDragX = p.x;
-                                    Services.DockApps.gridDragBottom = win.height - p.y;
-                                }
-                                onReleased: {
-                                    if (dragged)
-                                        Services.DockApps.dropFromGrid();
-                                }
-                                onCanceled: Services.DockApps.gridDragId = ""
-                                onClicked: mouse => {
-                                    if (dragged)
-                                        return;
-                                    grid.currentIndex = cell.index;
-                                    if (mouse.button === Qt.RightButton)
-                                        win.openMenu(cell.modelData, cell, mouse.x, mouse.y);
-                                    else
-                                        win.launch(cell.modelData);
-                                }
+                            width: grid.cellWidth
+                            height: grid.cellHeight
+                            appId: modelData
+                            canDrag: !Services.DockApps.isFolder(modelData)
+                            current: GridView.isCurrentItem && grid.activeFocus
+                            // the first match is what Enter opens
+                            highlighted: win.menuId === modelData || (win.query !== "" && index === 0)
+                            dropTarget: win.dropTarget === modelData
+                            onClicked: {
+                                grid.currentIndex = index;
+                                win.launch(modelData);
                             }
+                            onMenuRequested: (x, y) => {
+                                grid.currentIndex = index;
+                                win.openMenu(modelData, this, x, y);
+                            }
+                            onDragStarted: win.dragStart(modelData)
+                            onDragMoved: (x, y) => win.dragTo(x, y)
+                            onDropped: win.drop()
+                            onDragCanceled: win.dragEnd()
                         }
                     }
 
@@ -420,45 +546,26 @@ Scope {
             }
 
             // the app under the pointer while it is dragged
-            Item {
-                id: ghost
-
-                property alias source: ghostImage.source
-                property string letter
-
-                visible: Services.DockApps.gridDragId !== ""
+            AppIcon {
+                visible: appId !== ""
+                appId: Services.DockApps.gridDragId
                 x: Services.DockApps.gridDragX - width / 2
                 y: win.height - Services.DockApps.gridDragBottom - height / 2
-                width: 52
-                height: 52
+                scale: win.dropTarget !== "" || Services.DockApps.gridDropTarget !== "" ? 0.7 : 1
 
-                Rectangle {
-                    anchors.fill: parent
-                    visible: ghostImage.status !== Image.Ready
-                    radius: 14
-                    color: Appearance.surfaceHighColor
-
-                    StyledText {
-                        anchors.centerIn: parent
-                        text: ghost.letter
-                        font.pixelSize: 22
-                        font.weight: Font.DemiBold
+                Behavior on scale {
+                    NumberAnimation {
+                        duration: 150
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: Appearance.easeStandard
                     }
-                }
-
-                Image {
-                    id: ghostImage
-
-                    anchors.fill: parent
-                    sourceSize: Qt.size(104, 104)
-                    fillMode: Image.PreserveAspectFit
                 }
             }
 
             // a click outside the menu closes only the menu
             MouseArea {
                 anchors.fill: parent
-                visible: win.menuEntry !== null
+                visible: win.menuId !== ""
                 acceptedButtons: Qt.AllButtons
                 onPressed: win.closeMenu()
             }
@@ -468,39 +575,54 @@ Scope {
 
                 property int current: 0
                 readonly property var rows: {
-                    const entry = win.menuEntry;
+                    const id = win.menuId;
+                    const apps = Services.DockApps;
+                    const row = (icon, text, run) => ({
+                                "icon": icon,
+                                "text": text,
+                                "run": run
+                            });
+                    if (id === "")
+                        return [];
+                    if (apps.isFolder(id))
+                        return [row("folder_open", "Open or rename", () => {
+                                win.closeMenu();
+                                win.launch(id);
+                            }), row("folder_off", "Ungroup", () => {
+                                win.closeMenu();
+                                apps.ungroup(id);
+                            })];
+                    const entry = DesktopEntries.byId(id);
                     if (!entry)
                         return [];
-                    const pinned = Services.DockApps.isPinned(entry.id);
-                    const list = [{
-                            "icon": "play_arrow",
-                            "text": "Open",
-                            "run": () => win.launch(entry)
-                        }];
+                    const list = [row("play_arrow", "Open", () => win.launch(id))];
                     for (const action of entry.actions ?? [])
-                        list.push({
-                            "icon": Services.DockApps.actionIcon(action.name),
-                            "text": action.name,
-                            "run": () => {
-                                action.execute();
-                                win.close();
-                            }
-                        });
-                    list.push({
-                        "icon": "keep",
-                        "text": pinned ? "Unpin from dock" : "Pin to dock",
-                        "run": () => {
-                            if (pinned)
-                                Services.DockApps.unpin(entry.id);
-                            else
-                                Services.DockApps.pin(entry.id);
+                        list.push(row(apps.actionIcon(action.name), action.name, () => {
+                            action.execute();
+                            win.close();
+                        }));
+                    if (win.inFolder)
+                        list.push(row("drive_file_move", "Take out of folder", () => {
                             win.closeMenu();
-                        }
-                    });
+                            apps.takeOut(win.openFolder, id);
+                        }));
+                    const docked = apps.isPinned(id) || apps.folderOf(id, false) !== "";
+                    list.push(row(docked ? "keep_off" : "keep", docked ? "Unpin from dock" : "Pin to dock", () => {
+                        if (docked)
+                            apps.unpin(id);
+                        else
+                            apps.pin(id);
+                        win.closeMenu();
+                    }));
+                    if (Services.AppRemoval.offered(entry))
+                        list.push(row("delete", "Uninstall…", () => {
+                            win.closeMenu();
+                            Services.AppRemoval.inspect(entry);
+                        }));
                     return list;
                 }
 
-                visible: win.menuEntry !== null
+                visible: win.menuId !== ""
                 x: Math.max(8, Math.min(win.width - width - 8, win.menuAt.x))
                 y: Math.max(8, Math.min(win.height - height - 8, win.menuAt.y))
                 width: menuColumn.implicitWidth + 20
@@ -512,7 +634,7 @@ Scope {
                 border.width: 1
                 border.color: Appearance.hairlineColor
                 Accessible.role: Accessible.PopupMenu
-                Accessible.name: win.menuEntry?.name ?? ""
+                Accessible.name: "App menu"
                 Keys.onPressed: event => {
                     if (event.key === Qt.Key_Down)
                         current = (current + 1) % rows.length;
@@ -577,6 +699,33 @@ Scope {
                                 onClicked: row.modelData.run()
                             }
                         }
+                    }
+                }
+            }
+
+            // --- uninstall? ---
+            MouseArea {
+                anchors.fill: parent
+                visible: Services.AppRemoval.entry !== null
+                acceptedButtons: Qt.AllButtons
+                hoverEnabled: true
+                onWheel: wheel => wheel.accepted = true
+                onClicked: win.cancelRemoval()
+            }
+
+            Loader {
+                anchors.centerIn: dialog
+                active: Services.AppRemoval.entry !== null && !Services.AppRemoval.checking && win.open
+
+                sourceComponent: UninstallDialog {
+                    onButtonClicked: key => {
+                        if (key !== "remove") {
+                            win.cancelRemoval();
+                            return;
+                        }
+                        // the password prompt comes next, so the panel makes room
+                        Services.AppRemoval.remove();
+                        win.close();
                     }
                 }
             }

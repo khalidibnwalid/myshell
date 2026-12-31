@@ -49,7 +49,7 @@ These optional packages enable additional hardware readings on the System Info p
 - `mpv` — the Audio player plays sound with it (without a window).
 - `ffmpegthumbnailer` — makes album covers and video frames for file previews in the launcher.
 - `systemd` — `busctl` asks apps that offer their own results (GNOME search providers, installed by apps such as Files, Calculator and Firefox).
-- `gtk3` — `gtk-update-icon-cache` refreshes the icon cache so the Settings window's gear icon shows.
+- `gtk3` — `gtk-update-icon-cache` refreshes the icon cache so the Settings window's gear icon shows, and `gtk-launch` opens files dropped on a dock icon.
 
 ### Optional hardware pages
 
@@ -213,7 +213,9 @@ Drag a notification toward the screen edge the panel is on (right with the bar o
 
 Right-click an app in the dock for its own actions from its desktop entry (Firefox: New Window, New Private Window), next to Open, Pin and Close.
 
-The last button of the dock opens **All apps**: every installed app in a grid above the dock. Type to search, move with the arrows, Enter opens, Escape clears the search and then closes. Drag an app onto the dock to pin it where you drop it, or right-click it (or press the Menu key) for its own actions and to pin it. Without the dock: `qs ipc call allapps toggle` (also `open`, `close`), or bind `bind = $mainMod, D, global, quickshell:allapps`.
+Drag a pinned app up and off the dock to unpin it. Drop an app on the middle of another one to make a folder; click the folder to open it and to change its name, right-click it to ungroup it. Drop files on a dock icon to open them with that app (`gtk-launch`, from `gtk3`); only apps that open files take them. The number on an icon counts the notifications that came since the app was last in front.
+
+The All apps button (last in the dock, or wherever you drag it among the pins) opens **All apps**: the apps used last, then every installed app in a grid above the dock. Drop an app on another one there to make a folder (the dock's folders are separate); the bar at the top of an open folder takes an app out again. **Uninstall…** in the right-click menu shows what goes with the app before it asks: packages go through `pacman -Rs` with the administrator password, Flatpaks through `flatpak`, and a launcher in your home folder only goes to the trash. Type to search, move with the arrows, Enter opens, Escape clears the search and then closes. Drag an app onto the dock to pin it where you drop it, or right-click it (or press the Menu key) for its own actions and to pin it. Without the dock: `qs ipc call allapps toggle` (also `open`, `close`), or bind `bind = $mainMod, D, global, quickshell:allapps`.
 
 The workspace overview (`Super + A`) shows each workspace's shape from Settings → Bar beside its number, and a window dropped beside another one no longer leaves both previews blank: a preview is made again once the windows have their new size.
 

@@ -12,7 +12,7 @@ SettingsPage {
     id: page
 
     // installed apps that are not in the dock yet, by name
-    readonly property var addable: DesktopEntries.applications.values.filter(e => !DockApps.isPinned(e.id)).map(e => ({
+    readonly property var addable: DesktopEntries.applications.values.filter(e => !DockApps.isPinned(e.id) && DockApps.folderOf(e.id, false) === "").map(e => ({
         "label": e.name,
         "value": e.id
     })).sort((a, b) => a.label.localeCompare(b.label))
@@ -449,10 +449,13 @@ SettingsPage {
                 required property string modelData
                 required property int index
                 readonly property var entry: DesktopEntries.byId(modelData)
+                readonly property bool folder: DockApps.isFolder(modelData)
+                readonly property bool button: modelData === DockApps.allAppsId
 
-                image: DockApps.iconFor(entry, modelData)
-                title: entry?.name || modelData
-                description: entry?.comment || (entry ? "" : "Not installed")
+                image: folder || button ? "" : DockApps.iconFor(entry, modelData)
+                icon: button ? "apps" : (folder ? "folder" : "")
+                title: button ? "All apps" : folder ? DockApps.folderName(modelData) : (entry?.name || modelData)
+                description: button ? "The button; × puts it back at the end of the dock" : folder ? (DockApps.folders[modelData]?.apps ?? []).map(id => DesktopEntries.byId(id)?.name ?? id).join(", ") : (entry?.comment || (entry ? "" : "Not installed"))
 
                 IconButton {
                     enabled: pinned.index > 0
