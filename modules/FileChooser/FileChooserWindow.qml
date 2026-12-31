@@ -14,7 +14,7 @@ import Quickshell.Wayland
 // Keyboard (everything works without a mouse): typing anywhere searches the folder, Down goes from the search box
 // to the list, Up on the first row goes back, arrows/Home/End/PageUp/PageDown move, Enter opens or accepts,
 // Backspace or Alt+Up goes to the parent folder, Ctrl+L edits the path, Ctrl+F searches, Ctrl+G switches
-// rows/tiles, Ctrl+H shows hidden files, Ctrl+A selects all (several files), Escape clears the search and then
+// rows/tiles, Ctrl+H shows hidden files, Ctrl+Shift+N makes a folder, Ctrl+A selects all (several files), Escape clears the search and then
 // cancels. Tab visits the toolbar, the places, the files, the name, the filters and the buttons.
 PanelWindow {
     id: window
@@ -48,6 +48,18 @@ PanelWindow {
     // what the search box holds, and the entries of the folder that match it
     property string query: ""
     property var entries: []
+    // what was accepted and waits for the look at the disk, or for the answer to "Replace?"
+    property var pendingPaths: []
+    // names that exist already: the question is on screen while there are some
+    property var clashes: []
+    // the name to save under is a folder's: it cannot be replaced
+    property bool clashIsFolder: false
+    readonly property bool asking: clashes.length > 0
+    // a folder can be made where one is picked or saved into
+    readonly property bool canMakeFolder: pickDir || saving
+    // the field for the name of a new folder is open, and why the last try failed
+    property bool naming: false
+    property string folderError: ""
 
     readonly property var places: {
         const out = [
@@ -212,7 +224,57 @@ PanelWindow {
         }
     }
 
+    function startNaming() {
+        if (!canMakeFolder)
+            return;
+        folderError = "";
+        naming = true;
+        folderField.focusInput();
+    }
+
+    function stopNaming() {
+        naming = false;
+        folderError = "";
+        folderField.dirty = false;
+        folderField.clear();
+    }
+
+    // makes the folder in the one that is open, and goes into it
+    function makeFolder() {
+        const name = folderField.text.trim();
+        if (name === "" || makeProc.running)
+            return;
+        if (name.indexOf("/") >= 0 || name === "." || name === "..") {
+            folderError = "This name cannot be used";
+            dialog.shake();
+            return;
+        }
+        makeProc.path = join(folder, name);
+        makeProc.running = true;
+    }
+
+    function folderMade(code, message) {
+        if (!naming)
+            return;
+        if (code !== 0) {
+            folderError = /exists/.test(message) ? "This name is taken" : (/denied|Read-only/.test(message) ? "You cannot make folders here" : "The folder could not be made");
+            dialog.shake();
+            return;
+        }
+        stopNaming();
+        go(makeProc.path);
+        if (saving)
+            nameField.focusInput();
+        else
+            files.focusView();
+    }
+
     function accept() {
+        // a name typed for a new folder is not dropped: the folder is made first
+        if (naming && folderField.text.trim() !== "") {
+            makeFolder();
+            return;
+        }
         if (!canAccept)
             return;
         let paths;
@@ -222,13 +284,59 @@ PanelWindow {
             paths = selected.length > 0 ? selected : [folder];
         else
             paths = selected;
-        chosen(paths);
+        // the files that would be written; the app replaces them without asking, so it is asked here
+        const targets = saving ? paths : (kind === "savefiles" ? (opts.files ?? []).map(f => join(paths[0], f.split("/").pop())) : []);
+        if (targets.length === 0) {
+            chosen(paths);
+            return;
+        }
+        if (asking || checkProc.running)
+            return;
+        pendingPaths = paths;
+        checkProc.targets = targets;
+        checkProc.running = true;
+    }
+
+    // the look at the disk is done: "<number> f" or "<number> d" for each target that exists, then "done"
+    function checked(text) {
+        if (pendingPaths.length === 0)
+            return;
+        const lines = text.trim().split("\n");
+        if (lines.pop() !== "done") {
+            pendingPaths = [];
+            dialog.shake();
+            return;
+        }
+        if (lines.length === 0) {
+            chosen(pendingPaths);
+            return;
+        }
+        const folders = lines.filter(l => l.endsWith(" d"));
+        clashIsFolder = folders.length > 0;
+        clashes = (clashIsFolder ? folders : lines).map(l => checkProc.targets[parseInt(l)].split("/").pop());
+    }
+
+    // back to the dialog, with the name still there to change
+    function keepExisting() {
+        pendingPaths = [];
+        clashes = [];
+        if (saving) {
+            nameField.focusInput();
+            nameField.selectAll();
+        } else {
+            files.focusView();
+        }
     }
 
     function init() {
+        if (!request)
+            return;
         const dir = opts.currentFolder && opts.currentFolder !== "" ? opts.currentFolder : (startFolder !== "" ? startFolder : home);
         showHidden = false;
         filterIndex = 0;
+        pendingPaths = [];
+        clashes = [];
+        stopNaming();
         if (opts.currentFilter) {
             const i = filters.findIndex(f => f.name === opts.currentFilter.name);
             if (i >= 0)
@@ -242,8 +350,9 @@ PanelWindow {
             files.focusView();
     }
 
+    // later: `opts` and `kind` still hold the dialog before this one here
     onRequestChanged: if (request)
-        init()
+        Qt.callLater(init)
     onQueryChanged: rebuild()
     Component.onCompleted: if (request)
         init()
@@ -271,6 +380,29 @@ PanelWindow {
         command: ["sh", "-c", 'for d in Desktop Documents Downloads Music Pictures Videos; do [ -d "$HOME/$d" ] && echo "$d"; done']
         stdout: StdioCollector {
             onStreamFinished: window.placeNames = this.text.trim().split("\n").filter(n => n !== "")
+        }
+    }
+
+    Process {
+        id: makeProc
+
+        property string path: ""
+
+        command: ["env", "LC_ALL=C.UTF-8", "mkdir", "--", path]
+        stderr: StdioCollector {
+            id: makeErrors
+        }
+        onExited: code => window.folderMade(code, makeErrors.text)
+    }
+
+    Process {
+        id: checkProc
+
+        property var targets: []
+
+        command: ["sh", "-c", 'n=0; for p; do if [ -d "$p" ]; then echo "$n d"; elif [ -e "$p" ] || [ -L "$p" ]; then echo "$n f"; fi; n=$((n+1)); done; echo done', "sh"].concat(targets)
+        stdout: StdioCollector {
+            onStreamFinished: window.checked(this.text)
         }
     }
 
@@ -339,6 +471,8 @@ PanelWindow {
         id: dialog
 
         anchors.centerIn: parent
+        // the question on top has the keyboard and the mouse
+        enabled: !window.asking
         dialogWidth: 780
         compact: true
         movable: true
@@ -370,6 +504,8 @@ PanelWindow {
                 Config.fileChooser.grid = !Config.fileChooser.grid;
             else if (ctrl && event.key === Qt.Key_H)
                 window.showHidden = !window.showHidden;
+            else if (ctrl && (event.modifiers & Qt.ShiftModifier) && event.key === Qt.Key_N)
+                window.startNaming();
             else if (ctrl && event.key === Qt.Key_L) {
                 pathField.focusInput();
                 pathField.selectAll();
@@ -459,6 +595,14 @@ PanelWindow {
             }
 
             IconButton {
+                visible: window.canMakeFolder
+                icon: "create_new_folder"
+                toggled: window.naming
+                Accessible.name: "New folder (Ctrl+Shift+N)"
+                onClicked: window.naming ? window.stopNaming() : window.startNaming()
+            }
+
+            IconButton {
                 icon: window.grid ? "view_list" : "grid_view"
                 Accessible.name: window.grid ? "Show as list (Ctrl+G)" : "Show as tiles (Ctrl+G)"
                 onClicked: Config.fileChooser.grid = !Config.fileChooser.grid
@@ -469,6 +613,43 @@ PanelWindow {
                 toggled: window.showHidden
                 Accessible.name: "Show hidden files (Ctrl+H)"
                 onClicked: window.showHidden = !window.showHidden
+            }
+        }
+
+        // the name of a new folder: Enter makes it, Escape leaves it
+        RowLayout {
+            Layout.fillWidth: true
+            visible: window.naming
+            spacing: 8
+
+            FieldInput {
+                id: folderField
+
+                Layout.fillWidth: true
+                icon: "create_new_folder"
+                placeholder: "New folder name"
+                Accessible.name: "New folder name"
+                onEdited: window.folderError = ""
+                onAccepted: window.makeFolder()
+                Keys.onEscapePressed: event => {
+                    window.stopNaming();
+                    files.focusView();
+                    event.accepted = true;
+                }
+            }
+
+            StyledText {
+                visible: text !== ""
+                text: window.folderError
+                color: Appearance.accentColor
+                font.pixelSize: 12
+            }
+
+            IconButton {
+                icon: "check"
+                enabled: folderField.text.trim() !== ""
+                Accessible.name: "Create the folder"
+                onClicked: window.makeFolder()
             }
         }
 
@@ -549,5 +730,52 @@ PanelWindow {
     // pressing on the dialog's background gives the keyboard back to it, so typing searches again
     ClickAway {
         target: dialog
+        enabled: !window.asking
+    }
+
+    // the file exists: replace it or go back. Cancel has the keyboard, so Enter alone never replaces
+    Loader {
+        anchors.fill: parent
+        active: window.asking
+
+        sourceComponent: MouseArea {
+            GlassDialog {
+                id: question
+
+                readonly property bool one: window.clashes.length === 1
+
+                anchors.centerIn: parent
+                // solid: it lies on the other dialog, which the compositor cannot blur
+                minAlpha: 1
+                icon: window.clashIsFolder ? "folder" : "file_copy"
+                title: window.clashIsFolder ? "A folder has this name" : (one ? "Replace this file?" : "Replace " + window.clashes.length + " files?")
+                message: {
+                    if (window.clashIsFolder)
+                        return "\"" + window.clashes[0] + "\" is a folder here. Choose another name.";
+                    const names = one ? "\"" + window.clashes[0] + "\" is" : window.clashes.slice(0, 3).join(", ") + (window.clashes.length > 3 ? " and more are" : " are");
+                    return names + " already in this folder. Replacing overwrites what is in " + (one ? "it" : "them") + "; this cannot be undone.";
+                }
+                buttons: window.clashIsFolder ? [
+                    {
+                        "text": "Back",
+                        "key": "cancel"
+                    }
+                ] : [
+                    {
+                        "text": "Cancel",
+                        "key": "cancel"
+                    },
+                    {
+                        "text": "Replace",
+                        "key": "replace",
+                        "primary": true
+                    }
+                ]
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: title + " " + message
+                onButtonClicked: key => key === "replace" ? window.chosen(window.pendingPaths) : window.keepExisting()
+                Component.onCompleted: Qt.callLater(() => question.focusButton("cancel"))
+            }
+        }
     }
 }

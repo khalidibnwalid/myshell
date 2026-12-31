@@ -44,6 +44,13 @@ Rectangle {
         shakeAnimation.restart();
     }
 
+    // gives the keyboard to one of the buttons (Cancel, when the other one cannot be undone)
+    function focusButton(key) {
+        const i = buttons.findIndex(b => b.key === key);
+        if (i >= 0)
+            buttonRow.itemAt(i)?.forceActiveFocus();
+    }
+
     width: dialogWidth
     height: column.implicitHeight + 32
     // outer radius = inner radius (20) + padding (16), like Quick Settings
@@ -234,6 +241,8 @@ Rectangle {
             }
 
             Repeater {
+                id: buttonRow
+
                 model: root.buttons
 
                 PillButton {
