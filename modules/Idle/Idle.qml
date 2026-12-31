@@ -28,6 +28,8 @@ Scope {
     property string faceState: "off"
     // a click on the failed face asked for another scan; the old PAM try is being ended
     property bool faceRetrying: false
+    // the computer is about to sleep: no face scan or unlock happens until it is awake again
+    property bool sleeping: false
 
     // another face scan: end the PAM try that waits for the password and start a new one
     function retryFace() {
@@ -69,6 +71,31 @@ Scope {
         checkFaillock();
     }
 
+    // logind says the computer is going to sleep (Suspend, the lid, the power key): lock first. The
+    // inhibitor holds the sleep back until the lock screen is up (logind waits 5 seconds at most).
+    function beforeSleep() {
+        sleeping = true;
+        sleepGuard.restart();
+        // a face matched just now must not open the session after waking up
+        if (unlockTimer.running) {
+            unlockTimer.stop();
+            faceState = "off";
+        }
+        lockNow();
+        if (sessionLock.secure)
+            sleepInhibitor.running = false;
+    }
+
+    function afterSleep() {
+        sleepGuard.stop();
+        sleepInhibitor.running = true;
+        if (!sleeping)
+            return;
+        sleeping = false;
+        if (lockRequested && !(pamContext?.active ?? false))
+            startAuthentication();
+    }
+
     // music and videos (browsers, mpv, the Audio app: every MPRIS player) stop when the screen locks
     function pauseMedia() {
         for (const player of Mpris.players.values) {
@@ -78,7 +105,7 @@ Scope {
     }
 
     function startAuthentication() {
-        if (!lockRequested || !sessionLock.secure)
+        if (!lockRequested || !sessionLock.secure || sleeping)
             return;
         password = "";
         if (!pamContext)
@@ -132,7 +159,7 @@ Scope {
         timeout: Math.max(1, Config.idle.screenOffAfterMinutes) * 60
         enabled: Config.idle.enabled && Config.idle.screenOffAfterMinutes > Config.idle.lockAfterMinutes
         respectInhibitors: true
-        onIsIdleChanged: Hyprland.dispatch(isIdle ? "dpms off" : "dpms on")
+        onIsIdleChanged: HyprCommand.powerScreens(!isIdle)
     }
 
     Component {
@@ -150,6 +177,13 @@ Scope {
             // the try was ended on purpose for another face scan; faceRestart starts the next one
             if (root.faceRetrying)
                 return;
+            // matched while the computer goes to sleep: afterSleep() asks again
+            if (result === PamResult.Success && root.sleeping) {
+                root.password = "";
+                root.statusText = "";
+                root.faceState = "off";
+                return;
+            }
             if (result === PamResult.Success) {
                 root.password = "";
                 root.statusText = "";
@@ -223,6 +257,44 @@ Scope {
         }
     }
 
+    Process {
+        id: sleepInhibitor
+
+        running: true
+        command: ["systemd-inhibit", "--what=sleep", "--mode=delay", "--who=Quickshell", "--why=Locks the screen before sleep", "sleep", "infinity"]
+    }
+
+    Process {
+        id: sleepWatch
+
+        running: true
+        command: ["gdbus", "monitor", "--system", "--dest", "org.freedesktop.login1", "--object-path", "/org/freedesktop/login1"]
+        stdout: SplitParser {
+            onRead: line => {
+                if (/PrepareForSleep \(true/.test(line))
+                    root.beforeSleep();
+                else if (/PrepareForSleep \(false/.test(line))
+                    root.afterSleep();
+            }
+        }
+        onExited: watchRestart.restart()
+    }
+
+    Timer {
+        id: watchRestart
+
+        interval: 5000
+        onTriggered: sleepWatch.running = true
+    }
+
+    // the "awake again" message never came: the lock screen must still take a password
+    Timer {
+        id: sleepGuard
+
+        interval: 10000
+        onTriggered: root.afterSleep()
+    }
+
     Timer {
         id: unlockTimer
 
@@ -258,8 +330,11 @@ Scope {
         locked: root.lockRequested
 
         onSecureChanged: {
-            if (secure)
-                root.startAuthentication();
+            if (!secure)
+                return;
+            if (root.sleeping)
+                sleepInhibitor.running = false;
+            root.startAuthentication();
         }
 
         WlSessionLockSurface {

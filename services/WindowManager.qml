@@ -75,7 +75,7 @@ Singleton {
     }
 
     function logOut() {
-        Quickshell.execDetached(["hyprctl", "dispatch", "exit"]);
+        HyprCommand.logOut();
     }
 
     Process {

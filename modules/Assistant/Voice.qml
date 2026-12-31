@@ -2,7 +2,6 @@ import "../../config/"
 import "../../services/"
 import QtQuick
 import Quickshell
-import Quickshell.Hyprland
 import Quickshell.Io
 
 // Octo's ears. Runs scripts/octo-voice/daemon.py while Settings > Assistant > Voice is on: say "Octo", then what
@@ -73,9 +72,9 @@ Scope {
         } else if (c.intent === "workspace") {
             const n = Math.round(Number(c.n));
             if (n >= 1 && n <= 10)
-                Hyprland.dispatch("workspace " + n);
+                HyprCommand.goToWorkspace(n);
         } else if (c.intent === "workspace_step") {
-            Hyprland.dispatch("workspace " + (c.by > 0 ? "e+1" : "e-1"));
+            HyprCommand.stepWorkspace(c.by);
         } else if (c.intent === "app") {
             Apps.open(String(c.id));
         }

@@ -45,10 +45,10 @@ Singleton {
         run(["gio", "trash"].concat(files), "“" + key.name + "” moved to the trash");
     }
 
-    // ed25519 key; the passphrase (may be empty) goes through stdin, not the command line
+    // ed25519 key; the passphrase (may be empty) goes through stdin (setsid: with no terminal ssh-keygen reads it there), not the command line
     function createSsh(name, comment, passphrase) {
         const file = sshDir + "/" + name;
-        run(["sh", "-c", 'mkdir -p -m 700 "$1" && [ ! -e "$2" ] || { echo "A key named $(basename "$2") already exists" >&2; exit 1; }; IFS= read -r p; if [ -n "$3" ]; then exec ssh-keygen -q -t ed25519 -C "$3" -f "$2" -N "$p"; else exec ssh-keygen -q -t ed25519 -f "$2" -N "$p"; fi', "sh", sshDir, file, comment], "Key “" + name + "” made", passphrase + "\n");
+        run(["sh", "-c", 'mkdir -p -m 700 "$1" && [ ! -e "$2" ] || { echo "A key named $(basename "$2") already exists" >&2; exit 1; }; IFS= read -r p; f=$2; if [ -n "$3" ]; then set -- -C "$3"; else set --; fi; e=$(printf "%s\n%s\n" "$p" "$p" | SSH_ASKPASS_REQUIRE=never setsid -w ssh-keygen -q -t ed25519 "$@" -f "$f" 2>&1) || { printf "%s\n" "$e" | sed "s/^.*again: //" >&2; exit 1; }', "sh", sshDir, file, comment], "Key “" + name + "” made", passphrase + "\n");
     }
 
     function copyGpg(key) {

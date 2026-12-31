@@ -26,6 +26,17 @@ ColumnLayout {
     Component.onCompleted: makeProc.running = true
     Component.onDestruction: Quickshell.execDetached(["rm", "-f", qrFile])
 
+    // the password goes in through stdin, and clipboard managers are told not to keep it
+    Process {
+        id: copyProc
+
+        command: ["sh", "-c", "wl-copy --sensitive && notify-send -a Wi-Fi 'Password copied' \"$1\"", "sh", root.ssid]
+        onStarted: {
+            write(root.password);
+            stdinEnabled = false;
+        }
+    }
+
     Process {
         id: makeProc
 
@@ -142,7 +153,10 @@ ColumnLayout {
                 Accessible.name: "Copy the password"
                 ToolTip.visible: hovered
                 ToolTip.text: "Copy"
-                onClicked: Quickshell.execDetached(["sh", "-c", "printf %s \"$1\" | wl-copy && notify-send -a Wi-Fi 'Password copied' \"$2\"", "sh", root.password, root.ssid])
+                onClicked: {
+                    copyProc.stdinEnabled = true;
+                    copyProc.running = true;
+                }
             }
         }
     }

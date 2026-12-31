@@ -24,6 +24,23 @@ Singleton {
             run("hl.dsp.focus({ workspace = " + n + " })", "workspace " + n);
     }
 
+    // the next (by > 0) or previous workspace that has windows
+    function stepWorkspace(by) {
+        const to = by > 0 ? "e+1" : "e-1";
+        run("hl.dsp.focus({ workspace = \"" + to + "\" })", "workspace " + to);
+    }
+
+    // turns the screens on or off (they stay connected)
+    function powerScreens(on) {
+        const action = on ? "on" : "off";
+        run("hl.dsp.dpms({ action = \"" + action + "\" })", "dpms " + action);
+    }
+
+    // ends the Hyprland session
+    function logOut() {
+        run("hl.dsp.exit()", "exit");
+    }
+
     function focusWindow(address) {
         const a = clean(address);
         run("hl.dsp.focus({ window = \"address:" + a + "\" })", "focuswindow address:" + a);

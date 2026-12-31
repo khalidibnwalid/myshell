@@ -70,9 +70,13 @@ Scope {
     function connectToNetwork(ssid: string, password: string): void {
         connectingSsid = ssid;
         connectionError = "";
-        const command = ["nmcli", "--wait", "20", "device", "wifi", "connect", ssid];
-        if (password.length > 0)
-            command.push("password", password);
+        // the password goes in through stdin: arguments can be read by every program. A saved network with an
+        // old password is tried with that one first, so it gets more time.
+        connectProc.secret = password;
+        connectProc.stdinEnabled = password.length > 0;
+        const command = password.length > 0
+            ? ["nmcli", "--ask", "--wait", "45", "device", "wifi", "connect", ssid]
+            : ["nmcli", "--wait", "20", "device", "wifi", "connect", ssid];
         connectProc.exec(command);
     }
 
@@ -138,7 +142,17 @@ Scope {
     Process {
         id: connectProc
 
+        property string secret: ""
+
         command: ["nmcli"]
+        onStarted: {
+            if (secret === "")
+                return;
+            write(secret + "\n");
+            secret = "";
+            // closed, so a refused password ends the try instead of waiting for another one
+            stdinEnabled = false;
+        }
         stdout: SplitParser {
             onRead: getNetworks.running = true
         }

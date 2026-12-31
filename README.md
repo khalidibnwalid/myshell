@@ -21,7 +21,7 @@ Required packages:
 - `brightnessctl` — controls display backlight brightness.
 - `howdy` (optional, `howdy-next` from the AUR) — face unlock on the lock screen with an IR camera. See "Face unlock" below.
 - `xdg-utils` — provides `xdg-open` for opening files and web links, and `xdg-mime` and `xdg-settings` for the default apps.
-- `glib2` — provides `gio`, which reads the default apps and the thumbnails shown in launcher results.
+- `glib2` — provides `gio`, which reads the default apps and the thumbnails shown in launcher results, and `gdbus`, which tells the shell to lock before the computer sleeps.
 - `bc` — provides calculator results in the launcher.
 - `wl-clipboard` and `cliphist` — record the clipboard history shown by the clipboard menu.
 - `slurp` and `grim` — select an area and take the screenshot.

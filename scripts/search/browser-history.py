@@ -2,7 +2,7 @@
 """Launcher source: pages from the history of a Chromium based browser (Helium, Chrome,
 Chromium, Brave, Edge). The history file is copied first, as the browser keeps it locked.
 usage: browser-history.py QUERY   prints  title<TAB>address<TAB>address  (at most 5 lines)"""
-import os, shutil, sqlite3, sys, tempfile
+import os, shutil, signal, sqlite3, sys, tempfile
 
 query = (sys.argv[1] if len(sys.argv) > 1 else "").lower().split()
 if not query:
@@ -15,7 +15,10 @@ candidates.sort(key=lambda d: 0 if want and want in d.lower() else 1)
 db = next((f"{cfg}/{d}/Default/History" for d in candidates if os.path.exists(f"{cfg}/{d}/Default/History")), None)
 if not db:
     sys.exit(0)
-tmp = tempfile.mktemp(suffix=".sqlite")
+# the copy sits in a folder only this user can open, and is removed when the launcher stops the script too
+signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
+folder = tempfile.TemporaryDirectory(prefix="qs-history-")
+tmp = os.path.join(folder.name, "history.sqlite")
 try:
     shutil.copyfile(db, tmp)
     con = sqlite3.connect(tmp)
@@ -27,7 +30,4 @@ try:
 except Exception:
     pass
 finally:
-    try:
-        os.remove(tmp)
-    except OSError:
-        pass
+    folder.cleanup()

@@ -111,6 +111,7 @@ static uint32_t pending_purpose, pending_hint;
 
 static bool intercept;          // the popup is open
 static bool muted;              // the shell asked to leave this app alone
+static bool private_field;      // the field is a password, a PIN, a terminal or marked as sensitive
 static bool debug;
 
 // the text before the cursor as followed from the keys
@@ -611,7 +612,7 @@ static void im_done(void *data, struct zwp_input_method_v2 *m) {
         last_key_ms = 0;
     }
 
-    bool private_field = pending_purpose == PURPOSE_PASSWORD || pending_purpose == PURPOSE_PIN || pending_purpose == PURPOSE_TERMINAL
+    private_field = pending_purpose == PURPOSE_PASSWORD || pending_purpose == PURPOSE_PIN || pending_purpose == PURPOSE_TERMINAL
         || (pending_hint & (HINT_HIDDEN_TEXT | HINT_SENSITIVE));
 
     if (!active || private_field || muted) {
@@ -802,7 +803,7 @@ static void handle_command(char *line) {
                 intercept = false;
                 typed_reset();
                 send_text("", 0);
-            } else if (active) {
+            } else if (active && !private_field) {
                 take_keyboard();
             }
         }
