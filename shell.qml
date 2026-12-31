@@ -42,6 +42,9 @@ Scope {
     Dock {
     }
 
+    AppGrid {
+    }
+
     Idle {
     }
 

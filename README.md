@@ -213,6 +213,8 @@ Drag a notification toward the screen edge the panel is on (right with the bar o
 
 Right-click an app in the dock for its own actions from its desktop entry (Firefox: New Window, New Private Window), next to Open, Pin and Close.
 
+The last button of the dock opens **All apps**: every installed app in a grid above the dock. Type to search, move with the arrows, Enter opens, Escape clears the search and then closes. Drag an app onto the dock to pin it where you drop it, or right-click it (or press the Menu key) for its own actions and to pin it. Without the dock: `qs ipc call allapps toggle` (also `open`, `close`), or bind `bind = $mainMod, D, global, quickshell:allapps`.
+
 The workspace overview (`Super + A`) shows each workspace's shape from Settings → Bar beside its number, and a window dropped beside another one no longer leaves both previews blank: a preview is made again once the windows have their new size.
 
 Drop files from a file manager on a workspace in the bar to open them there: the workspace is shown and each file opens with its default app.

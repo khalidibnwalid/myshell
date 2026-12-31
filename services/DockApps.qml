@@ -96,6 +96,58 @@ Singleton {
             entry.execute();
     }
 
+    // starts any installed app; through the launcher's list, so it counts for the order of its results
+    function launchEntry(entry) {
+        const app = Search.allApps.find(a => a.id === entry.id);
+        if (app)
+            app.execute();
+        else
+            entry.execute();
+    }
+
+    // symbol for an action of a desktop entry ("New private window")
+    function actionIcon(name) {
+        if (/private|incognito/i.test(name))
+            return "visibility_off";
+        if (/window/i.test(name))
+            return "open_in_new";
+        return /tab|page/i.test(name) ? "tab" : "bolt";
+    }
+
+    // --- the panel with all apps (modules/Dock/AppGrid.qml) ---
+    // the screen it is open on; "" = closed
+    property string gridScreen: ""
+    // an app being dragged from the panel: its id and the pointer, from the left and the bottom of the
+    // panel's window (the dock's window has the same edges). The dock answers with the place it would get.
+    property string gridDragId: ""
+    property real gridDragX: 0
+    property real gridDragBottom: 0
+    property int gridDropIndex: -1
+
+    // the drag ended: pinned at its place when it is over the dock
+    function dropFromGrid() {
+        if (gridDragId !== "" && gridDropIndex >= 0)
+            pin(gridDragId, gridDropIndex);
+        gridDragId = "";
+    }
+
+    // "" = the screen in use
+    function openGrid(screen) {
+        gridScreen = screen || Hyprland.focusedMonitor?.name || Quickshell.screens[0].name;
+    }
+
+    function closeGrid() {
+        gridDragId = "";
+        gridScreen = "";
+    }
+
+    function toggleGrid(screen) {
+        if (gridScreen !== "")
+            closeGrid();
+        else
+            openGrid(screen);
+    }
+
     function focusWindow(toplevel) {
         if (toplevel.wayland)
             toplevel.wayland.activate();

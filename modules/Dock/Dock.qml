@@ -11,7 +11,7 @@ import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Widgets
 
-// Bottom dock: pinned apps, then the other running apps.
+// Bottom dock: pinned apps, then the other running apps, then the button for all apps (AppGrid.qml).
 // It shows on an empty workspace and when the pointer touches the bottom edge of the screen.
 // Hover an icon for its windows, right-click for the menu, drag to reorder or pin.
 Scope {
@@ -34,7 +34,10 @@ Scope {
             readonly property HyprlandMonitor monitor: Hyprland.monitors.values.find(m => m.name === modelData.name) ?? null
             // "home": nothing open on the workspace in front
             readonly property bool homeEmpty: (monitor?.activeWorkspace?.toplevels?.values?.length ?? 0) === 0
-            readonly property bool hasItems: Services.DockApps.order.length > 0
+            // the panel with all apps is open above this dock
+            readonly property bool gridOpen: Services.DockApps.gridScreen === modelData.name
+            // stands for the all-apps button where an app id is expected (its name card)
+            readonly property string allAppsId: "*all-apps"
             // set a moment after the pointer arrives, cleared a moment after it leaves
             property bool pointerReveal: false
             // the window was told the pointer left; see cursorCheck
@@ -43,7 +46,7 @@ Scope {
             property real pointerX: -10000
             property real pointerY: -10000
             readonly property bool pointerOnDock: pointerY >= dock.y - 6 && dragId === ""
-            readonly property bool revealed: hasItems && (homeEmpty || pointerReveal || menuId !== "" || dragId !== "")
+            readonly property bool revealed: homeEmpty || pointerReveal || gridOpen || menuId !== "" || dragId !== ""
 
             // app under the pointer whose windows are shown, and app whose menu is open
             property string previewId: ""
@@ -53,10 +56,37 @@ Scope {
             // drag state: the icon being moved and the order shown while it moves
             property string dragId: ""
             property var dragOrder: []
-            readonly property var displayOrder: dragId !== "" ? dragOrder : Services.DockApps.order
+            readonly property var displayOrder: {
+                if (dragId !== "")
+                    return dragOrder;
+                const order = Services.DockApps.order;
+                if (incomingIndex < 0)
+                    return order;
+                const next = order.filter(id => id !== incomingId);
+                next.splice(incomingIndex, 0, incomingId);
+                return next;
+            }
+            // An app dragged here from the all-apps panel, and its place among the pins (-1: not over the
+            // dock). Worked out from the size the dock has with the app in it, so the gap that opens under
+            // the pointer does not change the answer.
+            readonly property string incomingId: gridOpen ? Services.DockApps.gridDragId : ""
+            readonly property int incomingIndex: {
+                if (incomingId === "" || Services.DockApps.gridDragBottom > dockHeight + dockMargin + 8)
+                    return -1;
+                const others = Services.DockApps.order.filter(id => id !== incomingId).length;
+                const pins = Services.DockApps.pins.filter(id => id !== incomingId).length;
+                const size = (others + 2) * cell + (others > pins ? separator : 0);
+                const x = Services.DockApps.gridDragX - (width - size) / 2;
+                if (x < -cell / 2 || x > size + cell / 2)
+                    return -1;
+                return Math.max(0, Math.min(pins, Math.floor(x / cell)));
+            }
+            onIncomingIndexChanged: Services.DockApps.gridDropIndex = incomingIndex
             // pinned icons sit left of the separator; a running app dragged in among them counts already
             readonly property int displayPinned: {
                 const pinned = Services.DockApps.pinnedCount;
+                if (incomingIndex >= 0 && !Services.DockApps.isPinned(incomingId))
+                    return pinned + 1;
                 if (dragId !== "" && !Services.DockApps.isPinned(dragId) && dragOrder.indexOf(dragId) < pinned)
                     return pinned + 1;
                 return pinned;
@@ -67,19 +97,47 @@ Scope {
                 return slot * cell + (showSeparator && slot >= displayPinned ? separator : 0);
             }
 
+            // 1 for an icon under the pointer, easing to 0 about two icons away; x in the strip
+            function nearness(x) {
+                if (!pointerOnDock)
+                    return 0;
+                const centre = dock.x + strip.x + x + cell / 2;
+                const t = Math.max(0, 1 - Math.abs(pointerX - centre) / (cell * 1.9));
+                return t * t * (3 - 2 * t);
+            }
+
+            // the pointer rests on an icon: its card shows after a moment
+            function hoverIcon(id) {
+                previewTimer.target = id;
+                // once a card is showing, moving along the dock switches at once
+                if (previewId !== "" && menuId === "" && dragId === "")
+                    previewId = id;
+                else
+                    previewTimer.restart();
+            }
+
             function closeCards() {
                 previewId = "";
                 menuId = "";
             }
 
             screen: modelData
-            visible: hasItems && Config.dock.enabled
+            visible: Config.dock.enabled
             color: "transparent"
             exclusiveZone: 0
             implicitHeight: 360
             onRevealedChanged: {
                 if (!revealed)
                     closeCards();
+            }
+            // the panel covers the dock, so the pointer is no longer on it
+            onGridOpenChanged: {
+                if (gridOpen) {
+                    revealTimer.stop();
+                    previewTimer.stop();
+                    pointerReveal = false;
+                    closeCards();
+                }
             }
 
             anchors {
@@ -285,7 +343,9 @@ Scope {
                     id: strip
 
                     x: win.padding - (win.cell - win.tile) / 2
-                    width: win.displayOrder.length * win.cell + (win.showSeparator ? win.separator : 0)
+                    // where the apps end and the all-apps button starts
+                    readonly property real appsWidth: win.slotX(win.displayOrder.length)
+                    width: appsWidth + win.cell
                     height: parent.height
 
                     Rectangle {
@@ -321,14 +381,7 @@ Scope {
                             readonly property bool dragging: win.dragId === modelData
                             readonly property int slot: Math.max(0, win.displayOrder.indexOf(modelData))
                             property real dragX: 0
-                            // 1 under the pointer, easing to 0 about two icons away
-                            readonly property real nearness: {
-                                if (!win.pointerOnDock)
-                                    return 0;
-                                const centre = dock.x + strip.x + x + win.cell / 2;
-                                const t = Math.max(0, 1 - Math.abs(win.pointerX - centre) / (win.cell * 1.9));
-                                return t * t * (3 - 2 * t);
-                            }
+                            readonly property real nearness: win.nearness(x)
 
                             x: dragging ? dragX : win.slotX(slot)
                             z: dragging ? 10 : 0
@@ -349,14 +402,8 @@ Scope {
                                 id: iconHover
 
                                 onHoveredChanged: {
-                                    if (!hovered)
-                                        return;
-                                    previewTimer.target = icon.modelData;
-                                    // once a card is showing, moving along the dock switches at once
-                                    if (win.previewId !== "" && win.menuId === "" && win.dragId === "")
-                                        win.previewId = icon.modelData;
-                                    else
-                                        previewTimer.restart();
+                                    if (hovered)
+                                        win.hoverIcon(icon.modelData);
                                 }
                             }
 
@@ -471,7 +518,7 @@ Scope {
                                         icon.dragX = icon.x;
                                         win.dragId = icon.modelData;
                                     }
-                                    icon.dragX = Math.max(-win.cell / 2, Math.min(strip.width - win.cell / 2, x - win.cell / 2));
+                                    icon.dragX = Math.max(-win.cell / 2, Math.min(strip.appsWidth - win.cell / 2, x - win.cell / 2));
                                     // slot under the icon's centre; a pinned app stays among the pins
                                     const pinned = Services.DockApps.isPinned(icon.modelData);
                                     const last = pinned ? Services.DockApps.pinnedCount - 1 : win.dragOrder.length - 1;
@@ -510,6 +557,74 @@ Scope {
                             }
                         }
                     }
+
+                    // --- all apps ---
+                    Item {
+                        id: allApps
+
+                        x: strip.appsWidth
+                        width: win.cell
+                        height: strip.height
+                        Accessible.role: Accessible.Button
+                        Accessible.name: "All apps"
+
+                        Behavior on x {
+                            NumberAnimation {
+                                duration: Appearance.animNormal
+                                easing.type: Easing.BezierSpline
+                                easing.bezierCurve: Appearance.easeStandard
+                            }
+                        }
+
+                        HoverHandler {
+                            id: allAppsHover
+
+                            onHoveredChanged: {
+                                if (hovered)
+                                    win.hoverIcon(win.allAppsId);
+                            }
+                        }
+
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: win.iconSize
+                            height: win.iconSize
+                            radius: 14
+                            color: win.gridOpen ? Appearance.accentColor : (allAppsHover.hovered ? Appearance.outlineColor : Appearance.surfaceHighColor)
+                            scale: allAppsArea.pressed ? 0.92 : 1 + 0.24 * win.nearness(allApps.x)
+
+                            Behavior on color {
+                                ColorAnimation {
+                                    duration: Appearance.animFast
+                                    easing.type: Easing.BezierSpline
+                                    easing.bezierCurve: Appearance.easeFade
+                                }
+                            }
+
+                            Behavior on scale {
+                                NumberAnimation {
+                                    duration: 150
+                                    easing.type: Easing.BezierSpline
+                                    easing.bezierCurve: Appearance.easeStandard
+                                }
+                            }
+
+                            MaterialSymbol {
+                                anchors.centerIn: parent
+                                icon: "apps"
+                                font.pixelSize: 28
+                                color: win.gridOpen ? Appearance.accentContrastColor : Appearance.fgColor
+                            }
+                        }
+
+                        MouseArea {
+                            id: allAppsArea
+
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: Services.DockApps.toggleGrid(win.modelData.name)
+                        }
+                    }
                 }
             }
 
@@ -517,8 +632,12 @@ Scope {
             Rectangle {
                 id: card
 
-                readonly property var app: Services.DockApps.apps[win.cardId] ?? null
-                readonly property real iconCentre: dock.x + strip.x + win.slotX(Math.max(0, win.displayOrder.indexOf(win.cardId))) + win.cell / 2
+                readonly property bool forAllApps: win.cardId === win.allAppsId
+                readonly property var app: forAllApps ? ({
+                        "name": "All apps",
+                        "windows": []
+                    }) : (Services.DockApps.apps[win.cardId] ?? null)
+                readonly property real iconCentre: dock.x + strip.x + (forAllApps ? strip.appsWidth : win.slotX(Math.max(0, win.displayOrder.indexOf(win.cardId)))) + win.cell / 2
 
                 visible: win.revealed && win.cardId !== "" && app !== null && win.dragId === ""
                 x: Math.max(8, Math.min(win.width - width - 8, iconCentre - width / 2))
@@ -720,7 +839,7 @@ Scope {
                         MenuRow {
                             required property var modelData
 
-                            icon: /private|incognito/i.test(modelData.name) ? "visibility_off" : (/window/i.test(modelData.name) ? "open_in_new" : (/tab|page/i.test(modelData.name) ? "tab" : "bolt"))
+                            icon: Services.DockApps.actionIcon(modelData.name)
                             text: modelData.name
                             onClicked: modelData.execute()
                         }
