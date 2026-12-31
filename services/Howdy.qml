@@ -137,9 +137,9 @@ Singleton {
         run("Renaming the face", modelProc, ["pkexec", "python3", "-c", code, user, String(id), label]);
     }
 
-    // a fresh scan under the same label replaces the old one
+    // a fresh scan under the same label replaces the old one; when it fails the old one is put back
     function rescanFace(id, label) {
-        run("Look at the camera…", modelProc, ["pkexec", "sh", "-c", 'howdy -U "$1" -y remove "$2" && howdy -U "$1" --plain -y add "$3"', "sh", user, String(id), label]);
+        run("Look at the camera…", modelProc, ["pkexec", "sh", "-c", 'f=/etc/howdy/models/$1.dat; b=$f.quickshell-backup; cp -p "$f" "$b" || exit 1; if howdy -U "$1" -y remove "$2" && howdy -U "$1" --plain -y add "$3"; then rm -f "$b"; else mv -f "$b" "$f"; exit 1; fi', "sh", user, String(id), label]);
     }
 
     // how closely a face must match, as steps of the cosine threshold (higher is stricter)

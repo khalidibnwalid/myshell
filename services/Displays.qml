@@ -6,7 +6,7 @@ import Quickshell
 import Quickshell.Hyprland
 
 // Monitor mode and scale. A change is applied through `hyprctl keyword monitor` (`hyprctl eval hl.monitor` on a Lua config),
-// kept only after it is confirmed, and then re-applied whenever the shell starts.
+// kept only after it is confirmed, and then re-applied whenever the shell starts or Hyprland reloads its config.
 Singleton {
     id: root
 
@@ -102,8 +102,10 @@ Singleton {
 
     function send(name, mode, scale, position) {
         const modeText = String(mode).replace("Hz", "");
+        // a rule without the rotation would turn a rotated display back
+        const transform = String(Number(Hyprland.monitors.values.find(m => m.name === name)?.lastIpcObject?.transform ?? 0));
         // a Lua config (0.57) has no `hyprctl keyword`; a hyprlang one has no `eval`
-        Quickshell.execDetached(["sh", "-c", "if [ -f \"$1/hyprland.lua\" ]; then hyprctl eval \"hl.monitor({ output = $2, mode = $3, position = $4, scale = $5 })\"; else hyprctl keyword monitor \"$6\"; fi", "sh", Keyboard.hyprDir, JSON.stringify(name), JSON.stringify(modeText), JSON.stringify(String(position)), String(Number(scale)), name + "," + modeText + "," + position + "," + scale]);
+        Quickshell.execDetached(["sh", "-c", "if [ -f \"$1/hyprland.lua\" ]; then hyprctl eval \"hl.monitor({ output = $2, mode = $3, position = $4, scale = $5, transform = $7 })\"; else hyprctl keyword monitor \"$6\"; fi", "sh", Keyboard.hyprDir, JSON.stringify(name), JSON.stringify(modeText), JSON.stringify(String(position)), String(Number(scale)), name + "," + modeText + "," + position + "," + scale + ",transform," + transform, transform]);
         refreshTimer.restart();
     }
 
@@ -134,7 +136,9 @@ Singleton {
         if (!pending)
             return;
         const next = JSON.parse(JSON.stringify(saved));
-        next[pending.name] = Object.assign({}, next[pending.name] || {}, pending.next);
+        next[pending.name] = Object.assign({}, next[pending.name] || {}, pending.next, {
+            "position": pending.position
+        });
         Config.setMonitors(next);
         pending = null;
         countdown.stop();
@@ -164,9 +168,14 @@ Singleton {
     function applySaved() {
         for (const name of Object.keys(saved)) {
             const entry = saved[name];
+            // one that is being tried out keeps what is tried
+            if (pending && pending.name === name)
+                continue;
             if (entry && entry.mode && entry.scale)
                 send(name, entry.mode, entry.scale, entry.position || "auto");
         }
+        if (pending && pending.next)
+            send(pending.name, pending.next.mode, pending.next.scale, pending.position);
     }
 
     Timer {
@@ -186,6 +195,23 @@ Singleton {
 
         interval: 700
         onTriggered: Hyprland.refreshMonitors()
+    }
+
+    // a reload puts the displays back to what the Hyprland config says
+    Connections {
+        function onRawEvent(event) {
+            if (event.name === "configreloaded")
+                reapplyTimer.restart();
+        }
+
+        target: Hyprland
+    }
+
+    Timer {
+        id: reapplyTimer
+
+        interval: 300
+        onTriggered: root.applySaved()
     }
 
     // once the config file has been read

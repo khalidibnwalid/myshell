@@ -168,6 +168,8 @@ Singleton {
         results = [];
         lastQuery = query;
         if (query.length < 2 || (enabled.length === 0 && enabledSources.length === 0)) {
+            // a search asked for a moment ago must not answer now
+            debounce.stop();
             changed();
             return;
         }

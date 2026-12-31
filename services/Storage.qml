@@ -38,9 +38,15 @@ Singleton {
     // unmounts everything on the drive, then powers it off so it can be unplugged
     function eject(drive) {
         busy = drive.path;
-        const unmounts = drive.parts.filter(p => p.mounts.length > 0).map(p => "udisksctl unmount -b " + p.path).join(" && ");
+        const steps = [];
+        for (const p of drive.parts.filter(p => p.mounts.length > 0))
+            steps.push("unmount", p.path);
+        // an encrypted part is locked once what is in it is unmounted (the innermost first)
+        for (const p of drive.parts.filter(p => p.unlocked).reverse())
+            steps.push("lock", p.path);
+        steps.push("power-off", drive.path);
         actionProc.failTitle = "Couldn't eject";
-        actionProc.command = ["sh", "-c", (unmounts !== "" ? unmounts + " && " : "") + "udisksctl power-off -b " + drive.path];
+        actionProc.command = ["sh", "-c", 'while [ $# -gt 1 ]; do udisksctl "$1" -b "$2" || exit 1; shift 2; done', "sh"].concat(steps);
         actionProc.running = true;
     }
 
@@ -109,13 +115,21 @@ Singleton {
                             "size": Number(p.size) || 0,
                             "used": p.fsused !== null && p.fsused !== undefined ? Number(p.fsused) : -1,
                             "mounts": (p.mountpoints || []).filter(m => m),
+                            // an encrypted part that is open: its file system is the next one in the list
+                            "unlocked": p.fstype === "crypto_LUKS" && (p.children || []).length > 0,
                             "system": (p.mountpoints || []).some(m => m && root.isSystemMount(m))
                         });
                     };
                     if (d.fstype)
                         addPart(d);
-                    for (const p of d.children || [])
-                        addPart(p);
+                    // what is inside an encrypted part or a volume group is a child of that part
+                    const addChildren = list => {
+                        for (const p of list || []) {
+                            addPart(p);
+                            addChildren(p.children);
+                        }
+                    };
+                    addChildren(d.children);
                     const old = root.drives.find(x => x.path === d.path);
                     out.push({
                         "name": d.name,

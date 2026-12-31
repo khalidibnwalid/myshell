@@ -770,18 +770,19 @@ Singleton {
     // files opened from outside the library are played once they have been indexed
     Connections {
         function onPathsScanned(paths) {
-            const mine = p => root.pendingOpens.find(o => o.paths.some(x => p === x || p.startsWith(x + "/")));
-            const open = paths.length > 0 ? mine(paths[0]) : root.pendingOpens[0];
-            if (!open)
-                return;
-            root.pendingOpens = root.pendingOpens.filter(o => o !== open);
-            const own = paths.filter(p => open.paths.some(x => p === x || p.startsWith(x + "/")));
-            if (own.length === 0)
-                return;
-            if (open.enqueue)
-                own.forEach(p => root.enqueue(p, false));
-            else
-                root.playList(own, 0);
+            const within = (o, p) => o.paths.some(x => p === x || p.startsWith(x + "/"));
+            // files asked for while a scan ran are scanned together, so one answer can serve several requests
+            const served = paths.length > 0 ? root.pendingOpens.filter(o => paths.some(p => within(o, p))) : root.pendingOpens.slice(0, 1);
+            root.pendingOpens = root.pendingOpens.filter(o => served.indexOf(o) < 0);
+            for (const open of served) {
+                const own = paths.filter(p => within(open, p));
+                if (own.length === 0)
+                    continue;
+                if (open.enqueue)
+                    own.forEach(p => root.enqueue(p, false));
+                else
+                    root.playList(own, 0);
+            }
         }
 
         target: Library

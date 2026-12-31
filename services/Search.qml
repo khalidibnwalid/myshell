@@ -11,8 +11,7 @@ Singleton {
 
     // Persistence Hub
     property var usageData: ({})
-    readonly property url storageUrl: Qt.resolvedUrl("../usage_stats.json")
-    readonly property string storagePath: storageUrl.toString().replace("file://", "")
+    readonly property string storagePath: Quickshell.shellDir + "/usage_stats.json"
     
     // Application tracking setup
     property var allApps: {
@@ -30,8 +29,7 @@ Singleton {
                 "execute": function() {
                     entry.execute();
                     Qt.callLater(() => {
-                        loaderProcess.running = true; 
-                        let data = searchService.usageData;
+                        const data = Object.assign({}, searchService.usageData);
                         data[appId] = (data[appId] || 0) + 1;
                         searchService.usageData = data;
                         saveUsage();
@@ -43,11 +41,7 @@ Singleton {
     }
 
     function saveUsage() {
-        try {
-            const content = JSON.stringify(searchService.usageData);
-            const safeContent = content.replace(/'/g, "'\\''");
-            Quickshell.execDetached(["sh", "-c", "echo '" + safeContent + "' > '" + storagePath + "'"]);
-        } catch(e) { console.log("Save failure: " + e); }
+        usageFile.setText(JSON.stringify(searchService.usageData) + "\n");
     }
 
     function isCalculator(query) {
@@ -490,7 +484,7 @@ Singleton {
             settingsResults = [];
             fileResults = [];
             webResults = [];
-            let cmd = ["sh", "-c", "echo \"$1\" | bc -l | sed 's/\\.[0-9]*00$//;s/\\.$//'", "sh", query];
+            let cmd = ["sh", "-c", "echo \"$1\" | bc -l | sed '/\\./{s/0*$//;s/\\.$//};s/^\\./0./;s/^-\\./-0./'", "sh", query];
             proc.execSingle(cmd, "Result", "calculate");
             return;
         }
@@ -566,7 +560,8 @@ Singleton {
         publish();
 
         if (source("files") && (!plain || query.length >= 2)) {
-            fileQuery = query;
+            // a typed path keeps its capitals: folder names are looked up as they are
+            fileQuery = plain ? query : raw;
             fileTimer.restart();
         }
     }
@@ -592,12 +587,20 @@ Singleton {
         const opts = fileOptions;
         let filter = query;
         let roots = opts.roots.map(expandHome);
-        if (query.startsWith("~")) filter = query.substring(1);
-        else if (query.startsWith("/")) {
-            // a typed path looks in that folder only
-            let lastSlash = query.lastIndexOf("/");
-            roots = [query.substring(0, lastSlash || 1)];
-            filter = query.substring(lastSlash + 1);
+        let hidden = opts.hidden;
+        const slash = query.lastIndexOf("/");
+        if (query === "~") {
+            roots = [expandHome("~")];
+            filter = "";
+        } else if (slash >= 0) {
+            // a typed path looks in that folder only: "/etc/ho", "~/Downloads/rep", or "work/rep" in the search folders
+            const folder = expandHome(query.substring(0, slash)).replace(/^\.(\/|$)/, "");
+            filter = query.substring(slash + 1);
+            roots = query.startsWith("/") || query.startsWith("~/") ? [folder || "/"] : roots.map(r => r + "/" + folder);
+            // a hidden folder named in the path is meant
+            hidden = hidden || /(^|\/)\.[^\/.]/.test(query);
+        } else if (query.startsWith("~")) {
+            filter = query.substring(1);
         }
 
         // Everything is passed as arguments, never pasted into the script: the filter, the
@@ -614,7 +617,7 @@ Singleton {
             "[ \"$hide\" = 1 ] || set -- \"$@\" -not -path '*/.*'; " +
             "printf '%s\\n' \"$roots\" | while IFS= read -r r; do [ -d \"$r\" ] && find \"$r\" -maxdepth \"$depth\" -iname \"*$filter*\" \"$@\" -printf '%y\\t%p\\n' 2>/dev/null; done | head -n 12 | " +
             FilePreview.loop,
-            "sh", String(opts.depth), filter, opts.hidden ? "1" : "0", opts.ignore.join("\n"), roots.join("\n")
+            "sh", String(opts.depth), filter, hidden ? "1" : "0", opts.ignore.join("\n"), roots.join("\n")
         ];
         const gen = generation;
 
@@ -666,20 +669,19 @@ Singleton {
     signal searchFinished(var results)
     property var stdCollectFn
 
-    Component.onCompleted: loaderProcess.running = true
+    // how often each app was started from here; read once, then only written
+    FileView {
+        id: usageFile
 
-    Process {
-        id: loaderProcess
-        command: ["cat", storagePath]
-        running: false
-        stdout: StdioCollector {
-            onStreamFinished: {
-                if (this.text && this.text.trim() !== "") {
-                    try {
-                        let data = JSON.parse(this.text);
-                        if (data && typeof data === 'object') searchService.usageData = data;
-                    } catch(e) {}
-                }
+        path: searchService.storagePath
+        atomicWrites: true
+        printErrors: false
+        onLoaded: {
+            try {
+                const data = JSON.parse(text());
+                if (data && typeof data === "object")
+                    searchService.usageData = Object.assign({}, data, searchService.usageData);
+            } catch (e) {
             }
         }
     }

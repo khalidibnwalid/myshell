@@ -13,6 +13,8 @@ SettingsPage {
     property string category: "look"
     property string query: ""
     property string pickTarget: ""
+    // the option as it was when the picker opened, for Cancel: its value, and whether it was changed here
+    property var pickBefore: null
 
     readonly property var currentCategory: HyprSettings.categories.find(c => c.id === category) || HyprSettings.categories[0]
     readonly property bool searching: query.trim() !== ""
@@ -68,12 +70,28 @@ SettingsPage {
 
     function pickColor(name) {
         pickTarget = name;
+        pickBefore = {
+            "value": HyprSettings.changed[name],
+            "changed": name in HyprSettings.changed,
+            "touched": false
+        };
         const c = HyprSettings.toColor(HyprSettings.valueOf(name));
         colorPicker.openWith(Qt.rgba(c.r, c.g, c.b, 1), HyprSettings.optionMap[name].title);
     }
 
+    // back to exactly what it was: a gradient or a transparency cannot be rebuilt from the picker's colour
+    function cancelColor() {
+        if (!pickBefore || !pickBefore.touched)
+            return;
+        if (pickBefore.changed)
+            HyprSettings.set(pickTarget, pickBefore.value);
+        else
+            HyprSettings.reset(pickTarget);
+    }
+
     // the picker has no transparency: the colour keeps the one it had
     function applyColor(c) {
+        pickBefore.touched = true;
         const old = HyprSettings.toColor(HyprSettings.valueOf(pickTarget));
         HyprSettings.set(pickTarget, HyprSettings.fromColor(Qt.rgba(c.r, c.g, c.b, old.a)));
     }
@@ -108,7 +126,7 @@ SettingsPage {
         recents: Config.recentColors || []
         onPreviewed: c => page.applyColor(c)
         onApplied: c => page.applyColor(c)
-        onCancelled: page.applyColor(colorPicker.original)
+        onCancelled: page.cancelColor()
     }
 
     SettingGroup {

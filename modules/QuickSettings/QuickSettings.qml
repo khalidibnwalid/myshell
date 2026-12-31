@@ -322,6 +322,21 @@ Scope {
                         clip: true
                         anchors.fill: parent
 
+                        // closed: back to the home page, once the panel is out of sight. The page left behind goes,
+                        // with what it showed (a Wi-Fi password) and what it kept running
+                        Connections {
+                            function onIsActuallyOpenChanged() {
+                                if (root.isActuallyOpen || stackView.depth < 2)
+                                    return;
+                                stackView.pop(null, StackView.Immediate);
+                                // its fade-out ran when the other page opened, and nothing fades it in here
+                                window.mainPage.opacity = 1;
+                                window.mainPage.x = 0;
+                            }
+
+                            target: root
+                        }
+
                         pushEnter: Transition {
                             NumberAnimation {
                                 property: "opacity"

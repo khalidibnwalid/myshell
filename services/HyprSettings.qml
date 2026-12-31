@@ -418,7 +418,7 @@ Singleton {
         return h.length < 2 ? "0" + h : h;
     }
 
-    // "rgba(rrggbbaa)" or hyprctl's "aarrggbb 45deg" as a colour
+    // "rgba(rrggbbaa)", or hyprctl's "aarrggbb 45deg" (without leading zeros) or plain number, as a colour
     function toColor(v) {
         const s = String(v || "");
         let m = s.match(/rgba?\(([0-9a-fA-F]{6,8})\)/);
@@ -426,9 +426,9 @@ Singleton {
             const h = m[1];
             return Qt.rgba(parseInt(h.substr(0, 2), 16) / 255, parseInt(h.substr(2, 2), 16) / 255, parseInt(h.substr(4, 2), 16) / 255, h.length === 8 ? parseInt(h.substr(6, 2), 16) / 255 : 1);
         }
-        m = s.match(/^([0-9a-fA-F]{8})/);
+        m = typeof v === "number" ? [null, v.toString(16)] : s.match(/^([0-9a-fA-F]{1,8})(\s|$)/);
         if (m) {
-            const h = m[1];
+            const h = m[1].padStart(8, "0");
             return Qt.rgba(parseInt(h.substr(2, 2), 16) / 255, parseInt(h.substr(4, 2), 16) / 255, parseInt(h.substr(6, 2), 16) / 255, parseInt(h.substr(0, 2), 16) / 255);
         }
         return Qt.rgba(1, 1, 1, 1);

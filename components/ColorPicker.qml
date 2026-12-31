@@ -30,6 +30,10 @@ Popup {
     signal previewed(color c)
     signal applied(color c)
     signal cancelled()
+    // the colour was chosen another way: text typed in the fields no longer counts
+    signal typedDropped()
+    // Apply was pressed: text typed in the fields and not taken yet counts now
+    signal typedTaken()
 
     function clamp(v) {
         return Math.max(0, Math.min(1, v));
@@ -57,11 +61,18 @@ Popup {
         previewed(value);
     }
 
+    // a swatch, the eyedropper or the old colour
+    function pick(c) {
+        setFromColor(c);
+        typedDropped();
+    }
+
     function setHsv(h, s, v) {
         hue = Math.min(0.9999, clamp(h));
         sat = clamp(s);
         val = clamp(v);
         previewed(value);
+        typedDropped();
     }
 
     function setChannel(index, text) {
@@ -78,6 +89,7 @@ Popup {
         heading = title;
         original = c;
         load(c);
+        typedDropped();
         keep = false;
         appliedThisSession = false;
         open();
@@ -147,7 +159,7 @@ Popup {
             onStreamFinished: {
                 const c = root.parseHex(text);
                 if (c)
-                    root.setFromColor(c);
+                    root.pick(c);
             }
         }
     }
@@ -355,7 +367,7 @@ Popup {
                     MouseArea {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: root.setFromColor(root.original)
+                        onClicked: root.pick(root.original)
                     }
                 }
 
@@ -381,11 +393,27 @@ Popup {
                         root.setFromColor(root.parseHex(text));
                 }
                 onCommitted: text => {
+                    // the picker is closing: the choice is made
+                    if (!root.opened)
+                        return;
                     const c = root.parseHex(text);
                     if (c)
                         root.setFromColor(c);
                     // shows the real colour again, also when the text was not one
                     hexField.reset();
+                }
+
+                Connections {
+                    target: root
+
+                    function onTypedDropped() {
+                        hexField.reset();
+                    }
+
+                    function onTypedTaken() {
+                        if (hexField.dirty)
+                            hexField.committed(hexField.text);
+                    }
                 }
             }
 
@@ -428,9 +456,24 @@ Popup {
                         placeholder: "0–255"
                         value: String(Math.round([root.value.r, root.value.g, root.value.b][channel.index] * 255))
                         onCommitted: text => {
+                            if (!root.opened)
+                                return;
                             root.setChannel(channel.index, text);
                             // 300 shows as 255, text that is not a number as the old value
                             channelField.reset();
+                        }
+
+                        Connections {
+                            target: root
+
+                            function onTypedDropped() {
+                                channelField.reset();
+                            }
+
+                            function onTypedTaken() {
+                                if (channelField.dirty)
+                                    channelField.committed(channelField.text);
+                            }
                         }
                     }
                 }
@@ -474,7 +517,7 @@ Popup {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: root.setFromColor(swatch.modelData)
+                        onClicked: root.pick(swatch.modelData)
                     }
 
                     Behavior on scale {
@@ -523,7 +566,7 @@ Popup {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: root.setFromColor(recent.modelData)
+                        onClicked: root.pick(recent.modelData)
                     }
 
                     Behavior on scale {
@@ -554,6 +597,7 @@ Popup {
                 icon: "check"
                 text: "Apply"
                 onClicked: {
+                    root.typedTaken();
                     // If closing also raises cancelled, its rollback must keep this choice.
                     root.original = root.value;
                     root.keep = true;

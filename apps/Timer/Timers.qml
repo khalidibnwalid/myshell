@@ -175,14 +175,15 @@ Singleton {
         save();
     }
 
-    // one timer for the soonest end of a running countdown
+    // one timer for the soonest end of a running countdown. It looks at the clock at least every 30 seconds:
+    // a Timer stands still while the computer sleeps, the end time does not.
     function schedule() {
         const ends = timers.filter(t => t.state === "running").map(t => t.endAt);
         if (ends.length === 0) {
             finishTimer.stop();
             return;
         }
-        finishTimer.interval = Math.max(50, Math.min(Math.min.apply(null, ends) - Date.now(), 2000000000));
+        finishTimer.interval = Math.max(50, Math.min(Math.min.apply(null, ends) - Date.now(), 30000));
         finishTimer.restart();
     }
 

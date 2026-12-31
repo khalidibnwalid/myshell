@@ -87,7 +87,7 @@ SettingsPage {
 
                             StyledText {
                                 Layout.fillWidth: true
-                                text: [part.modelData.fstype || "no file system", page.gb(part.modelData.size), part.mounted ? "Mounted at " + part.modelData.mounts.join(", ") : "Not mounted"].join("  ·  ")
+                                text: [part.modelData.fstype || "no file system", page.gb(part.modelData.size), part.mounted ? "Mounted at " + part.modelData.mounts.join(", ") : (part.modelData.unlocked ? "Unlocked" : "Not mounted")].join("  ·  ")
                                 elide: Text.ElideRight
                                 color: Appearance.mutedColor
                                 font.pixelSize: 12

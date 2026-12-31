@@ -23,6 +23,8 @@ Rectangle {
     property string sortBy: "name"
     property bool sortReversed: false
     readonly property Item activeView: grid ? gridView : list
+    // a click moves the current row: the click itself says what is selected (Ctrl adds)
+    property bool pointing: false
 
     // Escape while a search is active: the dialog clears it
     signal clearSearchRequested()
@@ -85,7 +87,7 @@ Rectangle {
     // the keyboard moved to a row or tile: it is the one the user means
     function keyboardPicked(view) {
         const e = entries[view.currentIndex];
-        if (e && view.activeFocus)
+        if (e && view.activeFocus && !pointing)
             entryClicked(e.path, e.dir, 0);
     }
 
@@ -247,7 +249,9 @@ Rectangle {
                 hoverEnabled: true
                 onClicked: mouse => {
                     list.forceActiveFocus();
+                    root.pointing = true;
                     list.currentIndex = row.index;
+                    root.pointing = false;
                     root.entryClicked(row.modelData.path, row.modelData.dir, mouse.modifiers);
                 }
                 onDoubleClicked: root.entryActivated(row.modelData.path, row.modelData.dir)
@@ -341,7 +345,9 @@ Rectangle {
                     hoverEnabled: true
                     onClicked: mouse => {
                         gridView.forceActiveFocus();
+                        root.pointing = true;
                         gridView.currentIndex = tile.index;
+                        root.pointing = false;
                         root.entryClicked(tile.modelData.path, tile.modelData.dir, mouse.modifiers);
                     }
                     onDoubleClicked: root.entryActivated(tile.modelData.path, tile.modelData.dir)

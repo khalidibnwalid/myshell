@@ -130,7 +130,13 @@ Scope {
 
                 }
 
+                // the program changed the notification: it stays its full time again
+                readonly property int revision: model.revision
+                onRevisionChanged: lifeTimer.restart()
+
                 Timer {
+                    id: lifeTimer
+
                     interval: toast.model.timeout > 0 ? toast.model.timeout : Math.max(1, Config.notifications.popupSeconds) * 1000
                     running: true
                     onTriggered: NotificationService.hidePopup(toast.model.nid)

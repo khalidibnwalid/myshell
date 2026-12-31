@@ -39,12 +39,67 @@ Singleton {
     // A toast is first marked as leaving, so it can slide out, and removed a moment later
     function hidePopup(id) {
         for (let i = 0; i < popupModel.count; i++) {
-            if (popupModel.get(i).nid === id) {
-                if (!popupModel.get(i).leaving) {
-                    popupModel.setProperty(i, "leaving", true);
-                    purge.restart();
-                }
+            if (popupModel.get(i).nid === id && !popupModel.get(i).leaving) {
+                popupModel.setProperty(i, "leaving", true);
+                purge.restart();
                 break;
+            }
+        }
+    }
+
+    // shows a notification as a toast; one that is on screen already gets the new text and its time again
+    function present(notification) {
+        if (dnd)
+            return;
+        const row = {
+            "nid": notification.id,
+            "summary": notification.summary,
+            "body": notification.body,
+            "appName": notification.appName,
+            "appIcon": notification.appIcon,
+            "image": notification.image,
+            "timeout": notification.expireTimeout,
+            "leaving": false,
+            "revision": 0
+        };
+        for (let i = 0; i < popupModel.count; i++) {
+            const old = popupModel.get(i);
+            if (old.nid === row.nid && !old.leaving) {
+                row.revision = old.revision + 1;
+                popupModel.set(i, row);
+                return;
+            }
+        }
+        popupModel.append(row);
+        // at most three toasts at a time: the oldest leaves the screen (it stays in the panel),
+        // so the stack never runs past the window and gets cut off
+        for (let i = 0; i < popupModel.count && shownPopups() > 3; i++)
+            if (!popupModel.get(i).leaving)
+                hidePopup(popupModel.get(i).nid);
+    }
+
+    // ids of notifications whose text or picture changed; several changes of one update are shown once
+    property var updated: ({})
+
+    function markUpdated(id) {
+        updated[id] = true;
+        if (!updateTimer.running)
+            updateTimer.start();
+    }
+
+    Timer {
+        id: updateTimer
+
+        interval: 50
+        onTriggered: {
+            const ids = Object.keys(root.updated);
+            root.updated = {};
+            for (const id of ids) {
+                const n = root.find(Number(id));
+                if (!n)
+                    continue;
+                root.arrivals[n.id] = Date.now();
+                root.present(n);
             }
         }
     }
@@ -141,24 +196,10 @@ Singleton {
                 root.hidePopup(id);
                 delete root.arrivals[id];
             });
-            // a replaced notification reuses its id: refresh the toast
-            root.hidePopup(id);
-            if (!root.dnd)
-                popupModel.append({
-                    "nid": id,
-                    "summary": notification.summary,
-                    "body": notification.body,
-                    "appName": notification.appName,
-                    "appIcon": notification.appIcon,
-                    "image": notification.image,
-                    "timeout": notification.expireTimeout,
-                    "leaving": false
-                });
-            // at most three toasts at a time: the oldest leaves the screen (it stays in the panel),
-            // so the stack never runs past the window and gets cut off
-            for (let i = 0; i < popupModel.count && root.shownPopups() > 3; i++)
-                if (!popupModel.get(i).leaving)
-                    root.hidePopup(popupModel.get(i).nid);
+            // a program that replaces its notification changes this one, without a new onNotification
+            for (const name of ["summary", "body", "appName", "appIcon", "image"])
+                notification[name + "Changed"].connect(() => root.markUpdated(id));
+            root.present(notification);
         }
     }
 }

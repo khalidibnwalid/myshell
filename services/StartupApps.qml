@@ -36,19 +36,27 @@ Singleton {
         actionProc.running = true;
     }
 
+    // sets Hidden=$2 in the [Desktop Entry] group of file $1 (other groups are left alone), and turns GNOME's own
+    // switch back on when the entry is switched on
+    readonly property string hiddenScript: "t=$(mktemp) || exit 1; awk -v v=\"$2\" '"
+        + "/^\\[/ { on = ($0 ~ /^\\[Desktop Entry\\]/); print; if (on) print \"Hidden=\" v; next } "
+        + "on && /^Hidden[ \\t]*=/ { next } "
+        + "on && v == \"false\" && /^X-GNOME-Autostart-enabled[ \\t]*=/ { print \"X-GNOME-Autostart-enabled=true\"; next } "
+        + "{ print }' \"$1\" > \"$t\" && [ -s \"$t\" ] && cat \"$t\" > \"$1\"; rm -f \"$t\""
+
     // switch an entry on or off
     function setEnabled(app, on) {
         const file = userDir + "/" + app.file;
         if (on) {
             // drop our override of a system entry; a user's own entry just gets Hidden=false
             run({
-                "script": "f=\"$1\"; if grep -q '^X-Quickshell-Override=true' \"$f\" 2>/dev/null; then rm -f \"$f\"; else sed -i 's/^Hidden=true/Hidden=false/' \"$f\"; fi",
-                "args": [file]
+                "script": "f=\"$1\"; if grep -q '^X-Quickshell-Override=true' \"$f\" 2>/dev/null; then rm -f \"$f\"; else " + hiddenScript + "; fi",
+                "args": [file, "false"]
             });
         } else if (app.user) {
             run({
-                "script": "f=\"$1\"; if grep -q '^Hidden=' \"$f\"; then sed -i 's/^Hidden=.*/Hidden=true/' \"$f\"; else printf 'Hidden=true\\n' >> \"$f\"; fi",
-                "args": [file]
+                "script": hiddenScript,
+                "args": [file, "true"]
             });
         } else {
             run({

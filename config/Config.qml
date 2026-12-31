@@ -113,12 +113,17 @@ Singleton {
         return out;
     }
 
-    // everything that differs from config.json
+    // the defaults written below, taken before config.json is read
+    property var defaults: ({})
+
+    // everything that differs from config.json, or from the default when config.json does not say
     function diff() {
         const snap = snapshot();
         const out = {};
         for (const name in snap) {
-            const base = baseData[name];
+            const own = baseData[name];
+            // a section of its own keeps the default of each key it leaves out; a plain one is taken as it is
+            const base = own === undefined ? defaults[name] : (objectSections.indexOf(name) >= 0 ? Object.assign({}, defaults[name], own) : own);
             if (wholeValues.indexOf(name) >= 0) {
                 if (stable(snap[name]) !== stable(base))
                     out[name] = snap[name];
@@ -164,6 +169,7 @@ Singleton {
     }
 
     Component.onCompleted: {
+        defaults = snapshot();
         try {
             overridesText = overridesFile.text();
             overrides = JSON.parse(overridesText);
